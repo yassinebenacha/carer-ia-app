@@ -12,9 +12,13 @@ import os
 logger = logging.getLogger(__name__)
 
 # Configuration OpenAI - IMPORTANT: Utilisez des variables d'environnement en production
+# Provider configurable par variables d'environnement (defaut: NVIDIA NIM, compatible OpenAI).
+# NVIDIA_API_KEY (ou OPENAI_API_KEY en secours), OPENAI_BASE_URL, CHAT_MODEL.
 client = AsyncOpenAI(
-    api_key=os.getenv("OPENAI_API_KEY")
+    api_key=os.getenv("NVIDIA_API_KEY") or os.getenv("OPENAI_API_KEY") or "sk-placeholder-not-configured",
+    base_url=os.getenv("OPENAI_BASE_URL", "https://integrate.api.nvidia.com/v1")
 )
+CHAT_MODEL = os.getenv("CHAT_MODEL", "stepfun-ai/step-5-preview")
 
 router = APIRouter()
 
@@ -116,7 +120,7 @@ async def get_chatbot_response(message: str, session_id: str) -> str:
         
         # Appel à l'API OpenAI avec la nouvelle syntaxe
         response = await client.chat.completions.create(
-            model="gpt-4",
+            model=CHAT_MODEL,
             messages=messages,
             max_tokens=500,
             temperature=0.3,
