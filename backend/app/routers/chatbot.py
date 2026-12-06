@@ -128,7 +128,9 @@ async def get_chatbot_response(message: str, session_id: str) -> str:
             presence_penalty=0.0
         )
         
-        return response.choices[0].message.content.strip()
+        msg = response.choices[0].message
+        text = msg.content or getattr(msg, "reasoning_content", None) or ""
+        return text.strip()
     
     except Exception as e:
         logger.error(f"Erreur lors de l'appel à OpenAI: {str(e)}")
