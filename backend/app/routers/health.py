@@ -1,6 +1,8 @@
 import datetime
 import logging
-import fitz  # PyMuPDF
+import os
+
+import httpx
 from fastapi import APIRouter, HTTPException
 from app.services.embedding import EmbeddingService
 from app.services.gemini import GeminiService
@@ -22,9 +24,11 @@ async def health_check():
     # Vérifier si le modèle d'embedding peut être chargé
     try:
         model = EmbeddingService.get_model()
+        transformer = model._modules.get('0')
+        model_config = getattr(getattr(transformer, "auto_model", None), "config", None)
         status_data["components"]["embedding_model"] = {
             "status": "ok",
-            "name": model._modules['0'].auto_model.config.name_or_path,
+            "name": getattr(model_config, "name_or_path", "unknown"),
             "dimensions": model.get_sentence_embedding_dimension()
         }
     except Exception as e:
@@ -34,17 +38,18 @@ async def health_check():
         }
         status_data["status"] = "degraded"
     
-    # Vérifier l'accès à l'API Gemini
+    # Check configuration only: health probes should not consume a model request.
     try:
-        test_prompt = "Réponds simplement par 'OK' à ce test de connectivité."
-        response = GeminiService.query_rest_api(test_prompt)
-        gemini_response = response["candidates"][0]["content"]["parts"][0]["text"].strip()
+        GeminiService._required_api_key()
+        status_data["components"]["gemini_api"] = {"status": "configured"}
+    except RuntimeError:
         status_data["components"]["gemini_api"] = {
-            "status": "ok",
-            "response_length": len(gemini_response)
+            "status": "error",
+            "message": "Gemini API key is not configured"
         }
-    except Exception as e:
-        status_data
+        status_data["status"] = "degraded"
+
+    return status_data
         
 @router.get("/search/health")
 async def search_health_check():
@@ -52,10 +57,10 @@ async def search_health_check():
     try:
         # Vérifications basiques
         services_status = {
-            "serpapi_configured": bool(settings.SERPAPI_KEY),
-            "gemini_configured": bool(settings.GEMINI_API_KEY),
-            "max_results_limit": settings.MAX_SEARCH_RESULTS,
-            "timeout_configured": settings.SEARCH_TIMEOUT
+            "serpapi_configured": bool(os.getenv("SERPAPI_KEY")),
+            "gemini_configured": bool(os.getenv("GEMINI_API_KEY")),
+            "max_results_limit": 20,
+            "timeout_configured": 30
         }
         
         # Test simple de connectivité
@@ -63,15 +68,15 @@ async def search_health_check():
         try:
             async with httpx.AsyncClient(timeout=5) as client:
                 await client.get("https://httpbin.org/status/200")
-        except:
+        except httpx.HTTPError:
             test_connection = False
         
         return {
-            "status": "healthy" if all(services_status.values()) and test_connection else "degraded",
+            "status": "healthy" if services_status["serpapi_configured"] and services_status["gemini_configured"] and test_connection else "degraded",
             "message": "Module de recherche éducative opérationnel",
             "services": services_status,
             "network_connectivity": test_connection,
-            "timestamp": "2024-12-19T10:00:00Z"
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat()
         }
         
     except Exception as e:

@@ -1,11 +1,13 @@
+import hmac
 import logging
+import os
 import traceback
 import re
 import numpy as np
 import uuid
 import random
 from sklearn.metrics.pairwise import cosine_similarity
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, BackgroundTasks
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile, BackgroundTasks
 from fastapi.responses import JSONResponse
 from typing import List, Dict, Any
 
@@ -78,21 +80,16 @@ async def generate_qcm(background_tasks: BackgroundTasks,
         # Générer le QCM avec contexte RAG utilisant Qdrant
         qcm_json = generate_qcm_with_rag_qdrant(pdf_text, document_id, num_questions)
         
-        # Nettoyer Qdrant après génération (optionnel)
-        # background_tasks.add_task(cleanup_qdrant_document, document_id)
-        
+        background_tasks.add_task(cleanup_qdrant_document, document_id)
         return {"qcm": qcm_json}
     
     except Exception as e:
         logger.error(f"Erreur lors de la génération du QCM avec RAG: {str(e)}")
         logger.error(traceback.format_exc())
         
-        # Nettoyer Qdrant en cas d'erreur
-        try:
-            QdrantService.delete_document_chunks(document_id)
-        except:
-            pass
-            
+        # Nettoyer uniquement les chunks créés pour cette requête
+        cleanup_qdrant_document(document_id)
+
         raise HTTPException(status_code=500, detail=f"Erreur lors de la génération du QCM: {str(e)}")
 
 
@@ -550,13 +547,21 @@ def parse_traditional_qcm(generated_text: str) -> List[Dict[str, Any]]:
         return []
 
 
+def require_qdrant_admin_token(token: str):
+    expected_token = os.getenv("QDRANT_ADMIN_TOKEN")
+    if not expected_token or not hmac.compare_digest(token, expected_token):
+        raise HTTPException(status_code=404, detail="Not found")
+
+
 def cleanup_qdrant_document(document_id: str):
     """
     Nettoie les données d'un document dans Qdrant (tâche d'arrière-plan)
     """
     try:
-        QdrantService.delete_document_chunks(document_id)
-        logger.info(f"Nettoyage Qdrant terminé pour le document {document_id}")
+        if QdrantService.delete_document_chunks(document_id):
+            logger.info(f"Nettoyage Qdrant terminé pour le document {document_id}")
+        else:
+            logger.warning(f"Nettoyage Qdrant non confirmé pour le document {document_id}")
     except Exception as e:
         logger.error(f"Erreur lors du nettoyage Qdrant pour {document_id}: {str(e)}")
 
@@ -579,10 +584,12 @@ async def get_qdrant_info():
 @router.post("/search-content")
 async def search_content(query: str = Form(...), 
                         document_id: str = Form(None),
-                        top_k: int = Form(5)):
+                        top_k: int = Form(5),
+                        admin_token: str = Header(default="", alias="X-Qdrant-Admin-Token")):
     """
-    Recherche du contenu similaire dans Qdrant
+    Recherche du contenu similaire dans Qdrant (admin only)
     """
+    require_qdrant_admin_token(admin_token)
     try:
         results = EmbeddingService.search_similar_content(
             query=query,
@@ -604,10 +611,15 @@ async def search_content(query: str = Form(...),
 
 # Endpoint pour nettoyer un document spécifique
 @router.delete("/cleanup-document/{document_id}")
-async def cleanup_document(document_id: str):
+async def cleanup_document(
+    document_id: str,
+    admin_token: str = Header(default="", alias="X-Qdrant-Admin-Token"),
+):
     """
-    Supprime tous les chunks d'un document spécifique de Qdrant
+    Supprime les chunks d'un document spécifique avec autorisation serveur.
     """
+    require_qdrant_admin_token(admin_token)
+
     try:
         success = QdrantService.delete_document_chunks(document_id)
         
@@ -664,6 +676,7 @@ async def analyze_qcm_distribution(background_tasks: BackgroundTasks,
         
         qcm_questions = generate_qcm_with_rag_qdrant(pdf_text, document_id, num_questions)
         distribution = analyze_answer_distribution(qcm_questions)
+        background_tasks.add_task(cleanup_qdrant_document, document_id)
         
         return {
             "qcm": qcm_questions,
@@ -674,4 +687,8 @@ async def analyze_qcm_distribution(background_tasks: BackgroundTasks,
         
     except Exception as e:
         logger.error(f"Erreur lors de l'analyse de distribution: {str(e)}")
+        try:
+            QdrantService.delete_document_chunks(document_id)
+        except Exception as cleanup_error:
+            logger.error(f"Erreur lors du nettoyage Qdrant: {cleanup_error}")
         raise HTTPException(status_code=500, detail=f"Erreur: {str(e)}")

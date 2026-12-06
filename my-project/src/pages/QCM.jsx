@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import ChatInterface from '../components/ChatInterface';
+import { apiUrl } from '../services/api';
 
 
 const QCM = () => {
@@ -47,7 +48,7 @@ const QCM = () => {
 
   const checkBackendStatus = async () => {
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/qdrant-info');
+      const response = await fetch(apiUrl('/api/qdrant-info'));
       if (response.ok) {
         setBackendStatus('connected');
         const data = await response.json();
@@ -99,7 +100,7 @@ const QCM = () => {
       formData.append('file', file);
       formData.append('num_questions', numQuestions.toString());
 
-      const response = await fetch('http://127.0.0.1:8000/api/generate-qcm', {
+      const response = await fetch(apiUrl('/api/generate-qcm'), {
         method: 'POST',
         body: formData,
       });

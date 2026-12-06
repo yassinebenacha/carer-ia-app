@@ -1,4 +1,5 @@
 # FastAPI et dépendances web
+python-dotenv
 httpx
 requests
 python-multipart

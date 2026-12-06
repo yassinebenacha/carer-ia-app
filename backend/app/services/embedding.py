@@ -132,16 +132,7 @@ class EmbeddingService:
                     score_threshold=0.3,  # Seuil de similarité ajustable
                     document_id=document_id
                 )
-                
-                # Si la recherche avec filtre échoue, essayer sans filtre
-                if not similar_chunks and document_id:
-                    logger.warning(f"Recherche avec filtre document_id={document_id} a échoué, essai sans filtre")
-                    similar_chunks = QdrantService.search_similar_chunks_without_filter(
-                        query_embedding=query_embedding.tolist(),
-                        limit=top_k,
-                        score_threshold=0.3
-                    )
-                
+
                 if not similar_chunks:
                     logger.warning("Aucun chunk similaire trouvé dans Qdrant")
                     return None
@@ -232,16 +223,7 @@ class EmbeddingService:
                 score_threshold=0.3,
                 document_id=document_id
             )
-            
-            # Si la recherche avec filtre échoue, essayer sans filtre
-            if not similar_chunks and document_id:
-                logger.warning(f"Recherche avec filtre document_id={document_id} a échoué, essai sans filtre")
-                similar_chunks = QdrantService.search_similar_chunks_without_filter(
-                    query_embedding=query_embedding.tolist(),
-                    limit=top_k,
-                    score_threshold=0.3
-                )
-            
+
             return similar_chunks
             
         except Exception as e:

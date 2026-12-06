@@ -10,6 +10,7 @@ import { addResume, getResumes, deleteResume } from '../services/resumeService';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../components/firebase';
 import ChatInterface from '../components/ChatInterface';
+import { apiUrl } from '../services/api';
 
 
 const Resume = () => {
@@ -99,12 +100,12 @@ const Resume = () => {
         const formData = new FormData();
         formData.append('file', document.getElementById('pdf-upload').files[0]);
 
-        const response = await axios.post('http://127.0.0.1:8000/api/summarize/pdf', formData, {
+        const response = await axios.post(apiUrl('/api/summarize/pdf'), formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
         result = response.data.summary;
       } else {
-        const response = await axios.post('http://127.0.0.1:8000/api/summarize/generate', { text: prompt });
+        const response = await axios.post(apiUrl('/api/summarize/generate'), { text: prompt });
         result = response.data.summary;
       }
 

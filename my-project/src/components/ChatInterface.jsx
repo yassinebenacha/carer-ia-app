@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, X, MessageCircle, Minimize2, RotateCcw, Copy, Check } from 'lucide-react';
+import { apiUrl } from '../services/api';
 
 const ChatInterface = () => {
   const [messages, setMessages] = useState([]);
@@ -36,7 +37,7 @@ const ChatInterface = () => {
 
   const createNewSession = async () => {
     try {
-      const response = await fetch('http://localhost:8000/api/chat/new-session', {
+      const response = await fetch(apiUrl('/api/chat/new-session'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -60,7 +61,7 @@ const ChatInterface = () => {
   const clearConversation = async () => {
     if (sessionId) {
       try {
-        await fetch(`http://localhost:8000/api/chat/history/${sessionId}`, {
+        await fetch(apiUrl(`/api/chat/history/${sessionId}`), {
           method: 'DELETE',
         });
       } catch (error) {
@@ -87,7 +88,7 @@ const ChatInterface = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:8000/api/chat', {
+      const response = await fetch(apiUrl('/api/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

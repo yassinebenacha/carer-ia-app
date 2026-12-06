@@ -1,4 +1,5 @@
 import logging
+import os
 import uuid
 from typing import List, Dict, Any, Optional
 from qdrant_client import QdrantClient
@@ -22,9 +23,13 @@ class QdrantService:
         """
         if cls._client is None:
             try:
+                qdrant_url = os.getenv("QDRANT_URL")
+                qdrant_api_key = os.getenv("QDRANT_API_KEY")
+                if not qdrant_url or not qdrant_api_key:
+                    raise RuntimeError("QDRANT_URL and QDRANT_API_KEY must be configured")
                 cls._client = QdrantClient(
-                    url="https://45814fa2-931d-4ff2-9f9a-c0a356d79a1a.us-west-2-0.aws.cloud.qdrant.io",
-                    api_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3MiOiJtIn0.MJF_7emDzQFN2R7LbbzBunTsNDqpsG1Bc3C1iMpi_Ug"
+                    url=qdrant_url,
+                    api_key=qdrant_api_key,
                 )
                 logger.info("Client Qdrant initialisé avec succès")
                 

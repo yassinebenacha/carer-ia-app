@@ -1,8 +1,15 @@
+import React from 'react';
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+jest.mock('./pages/HomePage', () => () => <div>Home route loaded</div>);
+jest.mock('./pages/Resume', () => () => <div>Résumé route loaded</div>);
+jest.mock('./pages/QCM', () => () => <div>QCM route loaded</div>);
+jest.mock('./pages/AISearchAgent', () => () => <div>Search route loaded</div>);
+jest.mock('./components/ChatInterface', () => () => <div>Chat route loaded</div>);
+
+test('renders the application home route', () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+
+  expect(screen.getByText('Home route loaded')).toBeInTheDocument();
 });

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import ChatInterface from '../components/ChatInterface';
+import { apiUrl } from '../services/api';
 
 import { 
   Search, Book, FileText, CheckSquare, FileQuestion, 
@@ -24,8 +25,8 @@ const AISearchAgent = () => {
   const [searchStats, setSearchStats] = useState(null);
   
   // URL de l'API FastAPI
-  const API_URL = 'http://127.0.0.1:8000/api/search';
-  const HEALTH_URL = 'http://127.0.0.1:8000/api/search/health';
+  const API_URL = apiUrl('/api/search');
+  const HEALTH_URL = apiUrl('/api/search/health');
   
   const searchCategories = [
     { 
