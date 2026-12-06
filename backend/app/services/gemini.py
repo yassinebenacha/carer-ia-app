@@ -19,6 +19,8 @@ class GeminiService:
     GEMINI_TIMEOUT = float(os.getenv("GEMINI_TIMEOUT", "15"))
     NVIDIA_MODEL = os.getenv("CHAT_MODEL", "stepfun-ai/step-5-preview")
     NVIDIA_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://integrate.api.nvidia.com/v1")
+    GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
     API_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
     HEADERS = {
         "Content-Type": "application/json",
@@ -61,13 +63,16 @@ class GeminiService:
             response.raise_for_status()
             return response.json()
         except requests.exceptions.RequestException as e:
-            logger.warning(f"Gemini REST indisponible ({e}), bascule sur NVIDIA")
-            try:
-                text = cls._nvidia_text(prompt)
-                return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
-            except Exception as e2:
-                logger.error(f"Fallback NVIDIA échoué: {e2}")
-                raise HTTPException(status_code=500, detail=f"Erreur lors de l'appel à l'API Gemini: {str(e)}")
+            logger.warning(f"Gemini REST indisponible ({e}), bascule sur Groq puis NVIDIA")
+            last_err = None
+            for name, fn in (("Groq", cls._groq_text), ("NVIDIA", cls._nvidia_text)):
+                try:
+                    text = fn(prompt)
+                    return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+                except Exception as e2:
+                    logger.warning(f"Fallback {name} échoué: {e2}")
+                    last_err = e2
+            raise HTTPException(status_code=500, detail=f"Erreur lors de l'appel à l'API Gemini: {str(e)}")
     
     @classmethod
     async def generate_text(cls, prompt: str) -> str:
@@ -99,16 +104,13 @@ class GeminiService:
         return model.generate_content(prompt).text
 
     @classmethod
-    def _nvidia_text(cls, prompt: str) -> str:
-        """Fallback via l'API NVIDIA (compatible OpenAI)."""
-        api_key = os.getenv("NVIDIA_API_KEY") or os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            raise RuntimeError("Aucune clé NVIDIA disponible pour le fallback")
+    def _openai_compat_text(cls, base_url: str, api_key: str, model: str, prompt: str) -> str:
+        """Appel à une API compatible OpenAI (NVIDIA, Groq...)."""
         resp = requests.post(
-            cls.NVIDIA_BASE_URL.rstrip("/") + "/chat/completions",
+            base_url.rstrip("/") + "/chat/completions",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             json={
-                "model": cls.NVIDIA_MODEL,
+                "model": model,
                 "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": 4096,
                 "temperature": 0.7,
@@ -120,6 +122,22 @@ class GeminiService:
         return (msg.get("content") or msg.get("reasoning_content") or "").strip()
 
     @classmethod
+    def _nvidia_text(cls, prompt: str) -> str:
+        """Fallback via l'API NVIDIA (compatible OpenAI)."""
+        api_key = os.getenv("NVIDIA_API_KEY") or os.getenv("OPENAI_API_KEY")
+        if not api_key:
+            raise RuntimeError("Aucune clé NVIDIA disponible pour le fallback")
+        return cls._openai_compat_text(cls.NVIDIA_BASE_URL, api_key, cls.NVIDIA_MODEL, prompt)
+
+    @classmethod
+    def _groq_text(cls, prompt: str) -> str:
+        """Fallback via l'API Groq (compatible OpenAI)."""
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            raise RuntimeError("Aucune clé Groq disponible pour le fallback")
+        return cls._openai_compat_text(cls.GROQ_BASE_URL, api_key, cls.GROQ_MODEL, prompt)
+
+    @classmethod
     def generate_text_with_fallback(cls, prompt: str) -> str:
         """Gemini d'abord avec timeout court, puis NVIDIA en secours."""
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
@@ -127,12 +145,15 @@ class GeminiService:
         try:
             return future.result(timeout=cls.GEMINI_TIMEOUT)
         except Exception as e:
-            logger.warning(f"Gemini indisponible ({e}), bascule sur NVIDIA")
-            try:
-                return cls._nvidia_text(prompt)
-            except Exception as e2:
-                logger.error(f"Fallback NVIDIA échoué: {e2}")
-                raise HTTPException(status_code=500, detail=f"Erreur IA: {e2}")
+            logger.warning(f"Gemini indisponible ({e}), bascule sur Groq puis NVIDIA")
+            last_err = None
+            for name, fn in (("Groq", cls._groq_text), ("NVIDIA", cls._nvidia_text)):
+                try:
+                    return fn(prompt)
+                except Exception as e2:
+                    logger.warning(f"Fallback {name} échoué: {e2}")
+                    last_err = e2
+            raise HTTPException(status_code=500, detail=f"Erreur IA: {last_err}")
         finally:
             executor.shutdown(wait=False)
 
