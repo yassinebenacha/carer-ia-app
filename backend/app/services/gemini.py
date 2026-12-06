@@ -1,3 +1,5 @@
+import asyncio
+import concurrent.futures
 import logging
 import os
 import requests
@@ -9,11 +11,9 @@ import google.generativeai as genai
 logger = logging.getLogger(__name__)
 
 class GeminiService:
-    
-    # API URL et configuration d'en-têtes pour méthode HTTP directe
-    API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
-    HEADERS = {"Content-Type": "application/json"}
-    
+    # Clé API depuis l'environnement uniquement
+    API_KEY = os.getenv("GEMINI_API_KEY")
+
     @staticmethod
     def _required_api_key() -> str:
         api_key = os.getenv("GEMINI_API_KEY")
@@ -21,6 +21,16 @@ class GeminiService:
             raise RuntimeError("GEMINI_API_KEY must be configured")
         return api_key
 
+    # API URL et configuration d'en-têtes pour méthode HTTP directe
+    MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    GEMINI_TIMEOUT = float(os.getenv("GEMINI_TIMEOUT", "15"))
+    NVIDIA_MODEL = os.getenv("CHAT_MODEL", "stepfun-ai/step-5-preview")
+    NVIDIA_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://integrate.api.nvidia.com/v1")
+    GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+    API_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
+    HEADERS = {"Content-Type": "application/json"}
+    
     # Configuration pour la bibliothèque officielle
     @classmethod
     def initialize_client(cls):
@@ -53,11 +63,19 @@ class GeminiService:
             ]
         }
         try:
-            response = requests.post(cls.API_URL, headers={**cls.HEADERS, "x-goog-api-key": cls._required_api_key()}, json=payload)
+            response = requests.post(cls.API_URL, headers={**cls.HEADERS, "x-goog-api-key": cls._required_api_key()}, json=payload, timeout=cls.GEMINI_TIMEOUT)
             response.raise_for_status()
             return response.json()
         except requests.exceptions.RequestException as e:
-            logger.error(f"Erreur lors de l'appel à l'API Gemini: {e}")
+            logger.warning(f"Gemini REST indisponible ({e}), bascule sur Groq puis NVIDIA")
+            last_err = None
+            for name, fn in (("Groq", cls._groq_text), ("NVIDIA", cls._nvidia_text)):
+                try:
+                    text = fn(prompt)
+                    return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+                except Exception as e2:
+                    logger.warning(f"Fallback {name} échoué: {e2}")
+                    last_err = e2
             raise HTTPException(status_code=500, detail=f"Erreur lors de l'appel à l'API Gemini: {str(e)}")
     
     @classmethod
@@ -75,13 +93,73 @@ class GeminiService:
             HTTPException: Si une erreur survient lors de la génération
         """
         try:
-            cls.initialize_client()
-            model = genai.GenerativeModel(model_name="gemini-1.5-flash")
-            response = model.generate_content(prompt)
-            return response.text
+            return await asyncio.to_thread(cls.generate_text_with_fallback, prompt)
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Erreur lors de la génération de texte avec Gemini: {str(e)}")
             raise HTTPException(status_code=500, detail=f"Erreur lors de la génération de texte: {str(e)}")
+
+    @classmethod
+    def _gemini_text_sync(cls, prompt: str) -> str:
+        """Appel Gemini synchrone (exécuté dans un thread séparé)."""
+        cls.initialize_client()
+        model = genai.GenerativeModel(model_name=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"))
+        return model.generate_content(prompt).text
+
+    @classmethod
+    def _openai_compat_text(cls, base_url: str, api_key: str, model: str, prompt: str) -> str:
+        """Appel à une API compatible OpenAI (NVIDIA, Groq...)."""
+        resp = requests.post(
+            base_url.rstrip("/") + "/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 4096,
+                "temperature": 0.7,
+            },
+            timeout=90,
+        )
+        resp.raise_for_status()
+        msg = resp.json()["choices"][0]["message"]
+        return (msg.get("content") or msg.get("reasoning_content") or "").strip()
+
+    @classmethod
+    def _nvidia_text(cls, prompt: str) -> str:
+        """Fallback via l'API NVIDIA (compatible OpenAI)."""
+        api_key = os.getenv("NVIDIA_API_KEY") or os.getenv("OPENAI_API_KEY")
+        if not api_key:
+            raise RuntimeError("Aucune clé NVIDIA disponible pour le fallback")
+        return cls._openai_compat_text(cls.NVIDIA_BASE_URL, api_key, cls.NVIDIA_MODEL, prompt)
+
+    @classmethod
+    def _groq_text(cls, prompt: str) -> str:
+        """Fallback via l'API Groq (compatible OpenAI)."""
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            raise RuntimeError("Aucune clé Groq disponible pour le fallback")
+        return cls._openai_compat_text(cls.GROQ_BASE_URL, api_key, cls.GROQ_MODEL, prompt)
+
+    @classmethod
+    def generate_text_with_fallback(cls, prompt: str) -> str:
+        """Gemini d'abord avec timeout court, puis NVIDIA en secours."""
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        future = executor.submit(cls._gemini_text_sync, prompt)
+        try:
+            return future.result(timeout=cls.GEMINI_TIMEOUT)
+        except Exception as e:
+            logger.warning(f"Gemini indisponible ({e}), bascule sur Groq puis NVIDIA")
+            last_err = None
+            for name, fn in (("Groq", cls._groq_text), ("NVIDIA", cls._nvidia_text)):
+                try:
+                    return fn(prompt)
+                except Exception as e2:
+                    logger.warning(f"Fallback {name} échoué: {e2}")
+                    last_err = e2
+            raise HTTPException(status_code=500, detail=f"Erreur IA: {last_err}")
+        finally:
+            executor.shutdown(wait=False)
 
     @classmethod
     def parse_qcm_text(cls, qcm_text: str) -> List[Dict[str, Any]]:

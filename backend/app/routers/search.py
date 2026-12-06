@@ -17,8 +17,8 @@ logger = logging.getLogger(__name__)
 class AppSettings:
     def __init__(self):
         # Configuration des APIs externes
-        self.SERPAPI_KEY = os.getenv("SERPAPI_KEY")
-        self.GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+        self.SERPAPI_KEY = os.getenv("SERPAPI_KEY", "a70499c1d4c1f5a365317b1761cacdee5bc53ca6d8f4254a6bcdaa8d352dbb57")
+        self.GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyAczCyyNGdK7xsBSu2itvilLGMtn6d0QiY")
         
         # Configuration de recherche
         self.MAX_SEARCH_RESULTS = 20
@@ -30,7 +30,7 @@ settings = AppSettings()
 
 # Configuration Gemini
 genai.configure(api_key=settings.GEMINI_API_KEY)
-model = genai.GenerativeModel(model_name="gemini-1.5-flash")
+model = genai.GenerativeModel(model_name=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"))
 
 # Création du router
 router = APIRouter()
@@ -124,9 +124,6 @@ def is_educational_domain(domain: str) -> bool:
 
 async def search_with_serpapi(query: str, search_type: str, max_results: int = 10) -> List[Dict]:
     """Effectue une recherche avec SerpAPI"""
-    if not settings.SERPAPI_KEY:
-        raise HTTPException(status_code=503, detail="SERPAPI_KEY is not configured")
-
     search_query = build_search_query(query, search_type)
     
     params = {
@@ -187,11 +184,10 @@ async def search_with_serpapi(query: str, search_type: str, max_results: int = 1
             return results
             
         except httpx.HTTPError as e:
-            status_code = getattr(getattr(e, "response", None), "status_code", None)
-            logger.error("Erreur HTTP SerpAPI (status=%s)", status_code)
+            logger.error(f"Erreur HTTP SerpAPI: {e}")
             return []
         except Exception as e:
-            logger.error("Erreur SerpAPI inattendue: %s", type(e).__name__)
+            logger.error(f"Erreur SerpAPI: {e}")
             return []
 
 async def analyze_results_with_gemini(results: List[Dict], query: str, search_type: str) -> Dict[str, Any]:
@@ -265,13 +261,16 @@ IMPORTANT: Répondez UNIQUEMENT en JSON valide avec cette structure exacte:
 """
     
     try:
-        response = await asyncio.to_thread(
-            model.generate_content, 
-            prompt,
-            generation_config=genai.types.GenerationConfig(
-                temperature=0.3,
-                max_output_tokens=2000
-            )
+        response = await asyncio.wait_for(
+            asyncio.to_thread(
+                model.generate_content,
+                prompt,
+                generation_config=genai.types.GenerationConfig(
+                    temperature=0.3,
+                    max_output_tokens=2000
+                )
+            ),
+            timeout=15
         )
         
         response_text = response.text.strip()

@@ -1,5 +1,5 @@
-import logging
 import os
+import logging
 import uuid
 from typing import List, Dict, Any, Optional
 from qdrant_client import QdrantClient
@@ -25,13 +25,17 @@ class QdrantService:
             try:
                 qdrant_url = os.getenv("QDRANT_URL")
                 qdrant_api_key = os.getenv("QDRANT_API_KEY")
-                if not qdrant_url or not qdrant_api_key:
-                    raise RuntimeError("QDRANT_URL and QDRANT_API_KEY must be configured")
-                cls._client = QdrantClient(
-                    url=qdrant_url,
-                    api_key=qdrant_api_key,
-                )
-                logger.info("Client Qdrant initialisé avec succès")
+                if qdrant_url and qdrant_api_key:
+                    cls._client = QdrantClient(
+                        url=qdrant_url,
+                        api_key=qdrant_api_key,
+                    )
+                    logger.info("Client Qdrant Cloud initialisé avec succès")
+                else:
+                    cls._client = QdrantClient(
+                        path="/data/home/qdrant-storage"
+                    )
+                    logger.info("Client Qdrant local initialisé avec succès")
                 
                 # Créer la collection si elle n'existe pas
                 cls._ensure_collection_exists()
@@ -219,13 +223,13 @@ class QdrantService:
                 }
             
             # Effectuer la recherche
-            search_results = client.search(
+            search_results = client.query_points(
                 collection_name=cls._collection_name,
-                query_vector=query_embedding,
+                query=query_embedding,
                 limit=limit,
                 score_threshold=score_threshold,
                 query_filter=query_filter
-            )
+            ).points
             
             # Formater les résultats
             similar_chunks = []
@@ -269,12 +273,12 @@ class QdrantService:
             client = cls.get_client()
             
             # Effectuer la recherche sans filtre
-            search_results = client.search(
+            search_results = client.query_points(
                 collection_name=cls._collection_name,
-                query_vector=query_embedding,
+                query=query_embedding,
                 limit=limit,
                 score_threshold=score_threshold
-            )
+            ).points
             
             # Formater les résultats
             similar_chunks = []
@@ -346,11 +350,11 @@ class QdrantService:
             collection_info = client.get_collection(cls._collection_name)
             
             return {
-                "name": collection_info.name,
-                "vectors_count": collection_info.vectors_count,
-                "indexed_vectors_count": collection_info.indexed_vectors_count,
-                "points_count": collection_info.points_count,
-                "status": collection_info.status
+                "name": cls._collection_name,
+                "vectors_count": getattr(collection_info, "vectors_count", None),
+                "indexed_vectors_count": getattr(collection_info, "indexed_vectors_count", None),
+                "points_count": getattr(collection_info, "points_count", None),
+                "status": str(getattr(collection_info, "status", ""))
             }
             
         except Exception as e:
