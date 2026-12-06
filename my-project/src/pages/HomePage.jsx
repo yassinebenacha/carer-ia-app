@@ -1,20 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { HashLink as Link } from 'react-router-hash-link';
 import { motion } from 'framer-motion';
-import ChatInterface from '../components/ChatInterface';
-import { User, LogOut, UserPlus, LogIn, Eye, EyeOff } from 'lucide-react';
-import { 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signOut, 
-  onAuthStateChanged,
-  updateProfile 
+
+import { UserPlus, LogIn, Eye, EyeOff, FileText, Brain, Search, ArrowRight } from 'lucide-react';
+import {
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
 } from 'firebase/auth';
-import { auth } from '../components/firebase'; // Importez votre configuration Firebase
-import logo from '../assets/logo3.png'; // Assure-toi que le nom correspond bien au fichier
+import { auth } from '../components/firebase';
 
 
-const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
+export const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -23,6 +20,8 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   // Validation email
   const isValidEmail = (email) => {
@@ -35,7 +34,8 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
     return password.length >= 6;
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (event) => {
+    event?.preventDefault();
     setError('');
 
     // Validations
@@ -143,22 +143,48 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
     onSwitchMode();
   };
 
-  // Gérer la touche Escape
-  React.useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') {
+  useEffect(() => {
+    if (!isOpen) {
+      previousFocusRef.current?.focus?.();
+      return undefined;
+    }
+
+    previousFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusableElements = () => Array.from(
+      dialogRef.current?.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || []
+    ).filter(element => element.getAttribute('aria-hidden') !== 'true');
+
+    focusableElements()[0]?.focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
         onClose();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        const elements = focusableElements();
+        if (elements.length === 0) return;
+        const firstElement = elements[0];
+        const lastElement = elements[elements.length - 1];
+
+        if (event.shiftKey && document.activeElement === firstElement) {
+          event.preventDefault();
+          lastElement.focus();
+        } else if (!event.shiftKey && document.activeElement === lastElement) {
+          event.preventDefault();
+          firstElement.focus();
+        }
       }
     };
 
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden'; // Empêcher le scroll
-    }
-
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'unset';
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
     };
   }, [isOpen, onClose]);
 
@@ -166,7 +192,7 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
 
   return (
     <div 
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
       onClick={handleBackdropClick}
     >
       <motion.div
@@ -174,7 +200,11 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
         transition={{ duration: 0.2 }}
-        className="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl relative"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        className="relative max-h-[calc(100vh-32px)] w-full max-w-md overflow-y-auto rounded-modal bg-white p-6 shadow-floating sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="text-center mb-6">
@@ -185,7 +215,7 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
               <UserPlus className="w-8 h-8 text-teal-600" />
             )}
           </div>
-          <h2 className="text-2xl font-bold text-blue-800">
+          <h2 id="auth-modal-title" className="text-2xl font-bold text-slate-950">
             {mode === 'signin' ? 'Se connecter' : 'Créer un compte'}
           </h2>
           <p className="text-gray-600 mt-2">
@@ -195,17 +225,18 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
           </p>
         </div>
 
-        <div className="space-y-4">
+        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
           {mode === 'signup' && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Nom d'affichage <span className="text-red-500">*</span>
+              <label htmlFor="auth-display-name" className="mb-1 block text-sm font-medium text-slate-800">
+                Nom d'affichage <span aria-hidden="true" className="text-red-700">*</span><span className="sr-only">Requis</span>
               </label>
               <input
+                id="auth-display-name"
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 transition-colors"
+                className="pg-field w-full px-3 py-2 transition-colors focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
                 placeholder="Votre nom"
                 autoComplete="name"
               />
@@ -213,18 +244,19 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
           )}
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Adresse email <span className="text-red-500">*</span>
+            <label htmlFor="auth-email" className="mb-1 block text-sm font-medium text-slate-800">
+              Adresse email <span aria-hidden="true" className="text-red-700">*</span><span className="sr-only">Requis</span>
             </label>
             <div className="relative">
               <input
+                id="auth-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
-                  error && error.includes('email') 
-                    ? 'border-red-300 focus:ring-red-500' 
-                    : 'border-gray-300 focus:ring-teal-500'
+                className={`pg-field w-full px-3 py-2 pr-10 transition-colors focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20 ${
+                  error && error.includes('email')
+                    ? 'border-red-500 focus:ring-red-200'
+                    : 'border-slate-300'
                 }`}
                 placeholder="votre@email.com"
                 autoComplete="email"
@@ -236,24 +268,26 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Mot de passe <span className="text-red-500">*</span>
+            <label htmlFor="auth-password" className="mb-1 block text-sm font-medium text-slate-800">
+              Mot de passe <span aria-hidden="true" className="text-red-700">*</span><span className="sr-only">Requis</span>
             </label>
             <div className="relative">
               <input
+                id="auth-password"
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className={`w-full px-3 py-2 pr-10 border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
-                  error && error.includes('mot de passe') 
-                    ? 'border-red-300 focus:ring-red-500' 
-                    : 'border-gray-300 focus:ring-teal-500'
+                className={`pg-field w-full px-3 py-2 pr-10 transition-colors focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20 ${
+                  error && error.includes('mot de passe')
+                    ? 'border-red-500 focus:ring-red-200'
+                    : 'border-slate-300'
                 }`}
                 placeholder="••••••••"
                 autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               />
               <button
                 type="button"
+                aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600"
               >
@@ -271,24 +305,26 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
 
           {mode === 'signup' && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Confirmer le mot de passe <span className="text-red-500">*</span>
+              <label htmlFor="auth-confirm-password" className="mb-1 block text-sm font-medium text-slate-800">
+                Confirmer le mot de passe <span aria-hidden="true" className="text-red-700">*</span><span className="sr-only">Requis</span>
               </label>
               <div className="relative">
                 <input
+                  id="auth-confirm-password"
                   type={showConfirmPassword ? "text" : "password"}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className={`w-full px-3 py-2 pr-10 border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
+                  className={`pg-field w-full px-3 py-2 pr-10 transition-colors focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20 ${
                     confirmPassword && password !== confirmPassword
-                      ? 'border-red-300 focus:ring-red-500' 
-                      : 'border-gray-300 focus:ring-teal-500'
+                      ? 'border-red-500 focus:ring-red-200'
+                      : 'border-slate-300'
                   }`}
                   placeholder="••••••••"
                   autoComplete="new-password"
                 />
                 <button
                   type="button"
+                  aria-label={showConfirmPassword ? 'Masquer la confirmation du mot de passe' : 'Afficher la confirmation du mot de passe'}
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600"
                 >
@@ -309,17 +345,19 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="text-red-600 text-sm bg-red-50 p-3 rounded-lg border border-red-200 flex items-center space-x-2"
+              role="alert"
+              aria-live="assertive"
+              className="flex items-center space-x-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
             >
-              <span className="text-red-500">⚠️</span>
+              <span className="font-semibold">Erreur :</span>
               <span>{error}</span>
             </motion.div>
           )}
 
           <button
-            onClick={handleSubmit}
+            type="submit"
             disabled={loading || !email || !password || (mode === 'signup' && (!confirmPassword || !displayName.trim()))}
-            className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-lg transition-all duration-200 flex items-center justify-center space-x-2"
+            className="pg-button-primary w-full"
           >
             {loading ? (
               <>
@@ -330,12 +368,13 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
               <span>{mode === 'signin' ? 'Se connecter' : 'Créer mon compte'}</span>
             )}
           </button>
-        </div>
+        </form>
 
         <div className="mt-6 text-center">
           <p className="text-gray-600">
             {mode === 'signin' ? 'Pas encore de compte ?' : 'Déjà un compte ?'}
             <button
+              type="button"
               onClick={handleSwitchMode}
               className="text-teal-600 hover:text-teal-700 font-medium ml-1 underline"
             >
@@ -344,16 +383,17 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
           </p>
           
           {mode === 'signin' && (
-            <button className="text-sm text-gray-500 hover:text-teal-600 mt-2 underline">
-              Mot de passe oublié ?
-            </button>
+            <p className="mt-3 text-sm text-slate-500">
+              La récupération du mot de passe n’est pas encore disponible.
+            </p>
           )}
         </div>
 
         {/* Bouton fermer */}
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100 transition-colors"
+          className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
           aria-label="Fermer"
         >
           <svg className="w-5 h-5" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" stroke="currentColor">
@@ -361,308 +401,109 @@ const AuthModal = ({ isOpen, onClose, mode, onSwitchMode }) => {
           </svg>
         </button>
 
-        {/* Indication pour fermer */}
-        <div className="absolute -bottom-8 left-1/2 transform -translate-x-1/2 text-xs text-gray-400">
-          Appuyez sur Échap ou cliquez à l'extérieur pour fermer
-        </div>
+        <p className="mt-4 text-center text-xs text-slate-500">Appuyez sur Échap ou cliquez à l’extérieur pour fermer.</p>
       </motion.div>
     </div>
   );
 };
 
-const Navbar = ({ user, onSignOut, onOpenAuth }) => {
-  return (
-    <nav className="bg-white shadow-lg">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center">
-            <Link to="/" className="flex items-center space-x-2 text-2xl font-bold text-teal-600">
-              <img src={logo} alt="PrepGenius Logo" className="h-10 w-10 rounded-full" />
-              <span>PrepGenius</span>
-            </Link>
-          </div>
-          
-          <div className="flex items-center space-x-4">
-            {user ? (
-              <div className="flex items-center space-x-3">
-                <div className="flex items-center space-x-2">
-                  <User className="w-5 h-5 text-gray-600" />
-                  <span className="text-gray-700">{user.displayName || user.email}</span>
-                </div>
-                <button
-                  onClick={onSignOut}
-                  className="flex items-center space-x-1 text-gray-600 hover:text-red-600 transition"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Déconnexion</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => onOpenAuth('signin')}
-                  className="flex items-center space-x-1 text-teal-600 hover:text-teal-700 transition"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>Connexion</span>
-                </button>
-                <button
-                  onClick={() => onOpenAuth('signup')}
-                  className="flex items-center space-x-1 bg-teal-600 hover:bg-teal-700 text-white px-3 py-1 rounded-lg transition"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  <span>Inscription</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </nav>
-  );
-};
 
-const Footer = () => {
-  return (
-    <footer className="bg-gray-800 text-white py-8">
-      <div className="max-w-7xl mx-auto px-6 text-center">
-        <p>&copy; 2024 PrepGenius. Tous droits réservés.</p>
-      </div>
-    </footer>
-  );
-};
 
-const HomePage = () => {
-  const [user, setUser] = useState(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState('signin');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
-      setLoading(false);
-    });
-    return unsubscribe;
-  }, []);
-
-  const handleSignOut = async () => {
-    try {
-      await signOut(auth);
-    } catch (error) {
-      console.error('Erreur lors de la déconnexion:', error);
-    }
-  };
-
-  const handleOpenAuth = (mode) => {
-    setAuthMode(mode);
-    setAuthModalOpen(true);
-  };
-
-  const handleSwitchMode = () => {
-    setAuthMode(authMode === 'signin' ? 'signup' : 'signin');
-  };
-
-  if (loading) {
+const HomePage = ({ user, authLoading, onOpenAuth }) => {
+  if (authLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-sky-50 to-blue-100 flex items-center justify-center">
-        <div className="flex items-center space-x-2">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-teal-600 border-t-transparent"></div>
-          <span className="text-teal-600 font-medium">Chargement...</span>
+      <main className="flex min-h-[60vh] items-center justify-center">
+        <div className="flex items-center gap-3 text-slate-600" role="status" aria-live="polite">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" aria-hidden="true"></span>
+          <span>Chargement du compte…</span>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <>
-      <Navbar user={user} onSignOut={handleSignOut} onOpenAuth={handleOpenAuth} />
-      <div className="min-h-screen bg-gradient-to-br from-sky-50 to-blue-100 flex flex-col items-center">
-        {/* Hero Section */}
+    <main className="bg-surface-page">
+      <section className="page-container grid gap-10 py-12 sm:py-16 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:py-20">
         <motion.header
-          initial={{ opacity: 0, y: -30 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="w-full px-6 py-20 text-center max-w-4xl"
+          transition={{ duration: 0.2 }}
+          className="max-w-2xl"
         >
-          <h1 className="text-5xl font-bold text-blue-800 leading-tight">
-            Révélez votre potentiel de carrière avec <br />
-            <span className="text-teal-600">PrepGenius</span>
+          <p className="mb-4 text-sm font-semibold uppercase tracking-[0.12em] text-teal-800">PrepGenius · préparation professionnelle</p>
+          <h1 className="text-4xl font-bold leading-tight tracking-tight text-slate-950 sm:text-5xl">
+            Préparez votre prochaine opportunité avec <span className="text-teal-700">plus de méthode.</span>
           </h1>
-          <p className="text-gray-600 mt-6 text-lg">
-            Plateforme intelligente pour booster votre carrière : résumés, QCMs, et assistant IA.
+          <p className="mt-5 max-w-xl text-lg leading-8 text-slate-600">
+            Créez un résumé professionnel, entraînez-vous avec des QCM ciblés et trouvez les ressources utiles au même endroit.
           </p>
-          
-          {user ? (
-            <div className="mt-8 space-y-4">
-              <p className="text-teal-700 font-medium">
-                Bienvenue, {user.displayName || user.email} ! 👋
-              </p>
-              <Link
-                to="#tools"
-                className="inline-block bg-teal-600 hover:bg-teal-700 text-white font-semibold px-8 py-3 rounded-xl transition shadow-lg"
-              >
-                🚀 Accéder à vos outils
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            {user ? (
+              <Link to="#tools" className="pg-button-primary">
+                Accéder aux outils <ArrowRight size={18} aria-hidden="true" />
               </Link>
-            </div>
-          ) : (
-            <div className="mt-8 space-y-4">
-              <div className="flex justify-center space-x-4">
-                <button
-                  onClick={() => handleOpenAuth('signup')}
-                  className="bg-teal-600 hover:bg-teal-700 text-white font-semibold px-8 py-3 rounded-xl transition shadow-lg"
-                >
-                  🚀 Commencer gratuitement
-                </button>
-                <button
-                  onClick={() => handleOpenAuth('signin')}
-                  className="bg-white hover:bg-gray-50 text-teal-600 font-semibold px-8 py-3 rounded-xl transition shadow-lg border-2 border-teal-600"
-                >
-                  Se connecter
-                </button>
-              </div>
-              <p className="text-sm text-gray-500">
-                Créez votre compte pour accéder à tous nos outils
-              </p>
-            </div>
-          )}
+            ) : (
+              <button type="button" onClick={() => onOpenAuth('signup')} className="pg-button-primary">
+                Créer mon compte <ArrowRight size={18} aria-hidden="true" />
+              </button>
+            )}
+            <Link to="#tools" className="pg-button-secondary">Voir les outils</Link>
+          </div>
+          {user && <p className="mt-5 text-sm text-slate-600">Bienvenue, {user.displayName || user.email}.</p>}
         </motion.header>
 
-        {/* Tools Section */}
-        <section id="tools" className="w-full max-w-7xl px-6 py-16">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-blue-800">🛠️ Nos Outils</h2>
-            <p className="text-gray-500 mt-2">Tout ce dont vous avez besoin pour avancer dans votre carrière</p>
+        <aside className="pg-panel p-5 sm:p-7" aria-label="Les étapes de préparation">
+          <p className="text-sm font-semibold text-slate-500">Un espace, trois outils</p>
+          <ol className="mt-4 divide-y divide-slate-100">
+            <li className="flex items-start gap-4 py-4 first:pt-0">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-800"><FileText size={20} aria-hidden="true" /></span>
+              <div><h2 className="font-semibold text-slate-950">Préparer un résumé</h2><p className="mt-1 text-sm text-slate-600">À partir d’un PDF ou de votre texte, puis retrouvez-le dans votre espace.</p></div>
+            </li>
+            <li className="flex items-start gap-4 py-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt-700"><Brain size={20} aria-hidden="true" /></span>
+              <div><h2 className="font-semibold text-slate-950">S’entraîner avec un QCM</h2><p className="mt-1 text-sm text-slate-600">Importez un PDF, choisissez le format et révisez les réponses.</p></div>
+            </li>
+            <li className="flex items-start gap-4 py-4 last:pb-0">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-800"><Search size={20} aria-hidden="true" /></span>
+              <div><h2 className="font-semibold text-slate-950">Explorer des ressources</h2><p className="mt-1 text-sm text-slate-600">Recherchez des cours, examens, QCM et résumés.</p></div>
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section id="tools" className="scroll-mt-24 border-t border-slate-200 bg-white py-14 sm:py-16">
+        <div className="page-container">
+          <div className="mb-8 max-w-2xl">
+            <p className="text-sm font-semibold uppercase tracking-wide text-teal-800">Votre espace de préparation</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Des outils pour avancer</h2>
+            <p className="mt-2 text-slate-600">Choisissez une tâche pour commencer. Vos résumés sont enregistrés dans votre compte.</p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
-            {/* Résumé */}
-            <motion.div whileHover={{ scale: 1.03 }} className="bg-white shadow-xl rounded-2xl p-6 text-center">
-              <h3 className="text-xl font-semibold text-blue-700 mb-2">📄 Générateur de Résumé</h3>
-              <p className="text-gray-600 mb-4">
-                Créez un résumé professionnel en quelques clics avec l'aide de l'IA.
-              </p>
-              {user ? (
-                <Link
-                  to="/resume"
-                  className="bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 rounded-lg"
-                >
-                  Lancer l'outil
-                </Link>
-              ) : (
-                <button
-                  onClick={() => handleOpenAuth('signup')}
-                  className="bg-gray-400 text-white px-5 py-2 rounded-lg cursor-not-allowed"
-                >
-                  Connexion requise
-                </button>
-              )}
-            </motion.div>
-
-            {/* QCM */}
-            <motion.div whileHover={{ scale: 1.03 }} className="bg-white shadow-xl rounded-2xl p-6 text-center">
-              <h3 className="text-xl font-semibold text-blue-700 mb-2">🧠 QCM de Compétences</h3>
-              <p className="text-gray-600 mb-4">
-                Testez vos connaissances avec des QCM personnalisés et recevez un feedback instantané.
-              </p>
-              {user ? (
-                <Link
-                  to="/qcm"
-                  className="bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 rounded-lg"
-                >
-                  Faire un quiz
-                </Link>
-              ) : (
-                <button
-                  onClick={() => handleOpenAuth('signup')}
-                  className="bg-gray-400 text-white px-5 py-2 rounded-lg cursor-not-allowed"
-                >
-                  Connexion requise
-                </button>
-              )}
-            </motion.div>
-
-            {/* Recherche Web */}
-            <motion.div whileHover={{ scale: 1.03 }} className="bg-white shadow-xl rounded-2xl p-6 text-center">
-              <h3 className="text-xl font-semibold text-blue-700 mb-2">🔎 Assistant Recherche Web</h3>
-              <p className="text-gray-600 mb-4">
-                Gagnez du temps dans votre recherche d'emploi grâce à notre IA filtrante.
-              </p>
-              {user ? (
-                <Link
-                  to="/web-agent"
-                  className="bg-teal-600 hover:bg-teal-700 text-white px-5 py-2 rounded-lg"
-                >
-                  Utiliser l'assistant
-                </Link>
-              ) : (
-                <button
-                  onClick={() => handleOpenAuth('signup')}
-                  className="bg-gray-400 text-white px-5 py-2 rounded-lg cursor-not-allowed"
-                >
-                  Connexion requise
-                </button>
-              )}
-            </motion.div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {[
+              { to: '/resume', title: 'Résumé professionnel', description: 'Générez un résumé à partir d’un PDF ou de texte, puis retrouvez vos documents enregistrés.', Icon: FileText, tone: 'bg-teal-50 text-teal-800', action: 'Ouvrir le générateur' },
+              { to: '/qcm', title: 'QCM', description: 'Importez un PDF de cours, choisissez votre format et consultez vos réponses et explications.', Icon: Brain, tone: 'bg-cobalt-50 text-cobalt-700', action: 'Préparer un QCM' },
+              { to: '/web-agent', title: 'Recherche de ressources', description: 'Recherchez des cours, examens, QCM ou résumés et enregistrez les ressources utiles.', Icon: Search, tone: 'bg-teal-50 text-teal-800', action: 'Rechercher' },
+            ].map(({ to, title, description, Icon, tone, action }) => (
+              <article key={to} className="flex min-h-64 flex-col rounded-panel border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300 sm:p-6">
+                <span className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl ${tone}`}><Icon size={20} aria-hidden="true" /></span>
+                <h3 className="text-lg font-semibold text-slate-950">{title}</h3>
+                <p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{description}</p>
+                {user ? (
+                  <Link to={to} className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold text-teal-800 hover:text-teal-950">
+                    {action}<ArrowRight size={16} aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <button type="button" onClick={() => onOpenAuth('signin')} className="pg-button-secondary mt-5 w-full">
+                    Se connecter pour utiliser
+                  </button>
+                )}
+              </article>
+            ))}
           </div>
-        </section>
-
-        {/* Avantages pour les utilisateurs connectés */}
-        {user && (
-          <section className="w-full max-w-7xl px-6 py-16 bg-white rounded-2xl shadow-lg mb-16">
-            <div className="text-center mb-8">
-              <h2 className="text-3xl font-bold text-blue-800">✨ Vos avantages</h2>
-              <p className="text-gray-600 mt-2">En tant qu'utilisateur connecté, profitez de :</p>
-            </div>
-            
-            <div className="grid md:grid-cols-4 gap-6">
-              <div className="text-center">
-                <div className="bg-teal-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-3">
-                  <span className="text-2xl">💾</span>
-                </div>
-                <h3 className="font-semibold text-blue-700">Sauvegarde automatique</h3>
-                <p className="text-sm text-gray-600">Vos résumés sont sauvegardés</p>
-              </div>
-              
-              <div className="text-center">
-                <div className="bg-teal-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-3">
-                  <span className="text-2xl">📊</span>
-                </div>
-                <h3 className="font-semibold text-blue-700">Suivi des progrès</h3>
-                <p className="text-sm text-gray-600">Analysez vos performances</p>
-              </div>
-              
-              <div className="text-center">
-                <div className="bg-teal-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-3">
-                  <span className="text-2xl">🎯</span>
-                </div>
-                <h3 className="font-semibold text-blue-700">Recommandations</h3>
-                <p className="text-sm text-gray-600"></p>
-              </div>
-              
-              <div className="text-center">
-                <div className="bg-teal-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-3">
-                  <span className="text-2xl">🚀</span>
-                </div>
-                <h3 className="font-semibold text-blue-700">Accès prioritaire</h3>
-                <p className="text-sm text-gray-600">Nouvelles fonctionnalités en avant-première</p>
-              </div>
-            </div>
-          </section>
-        )}
-      </div>
-      
-
-      <ChatInterface />
-          <Footer />
-   
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        mode={authMode}
-        onSwitchMode={handleSwitchMode}
-      />
-    </>
+        </div>
+      </section>
+    </main>
   );
 };
 

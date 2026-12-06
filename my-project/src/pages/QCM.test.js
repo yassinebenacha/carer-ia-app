@@ -25,7 +25,7 @@ const uploadPdf = async () => {
   const file = new File([new Uint8Array(1200)], 'chapter.pdf', {
     type: 'application/pdf',
   });
-  fireEvent.change(screen.getByLabelText(/Cliquez ici pour importer un fichier PDF/), {
+  fireEvent.change(screen.getByLabelText(/Importer un document PDF pour créer un QCM/), {
     target: { files: [file] },
   });
   await screen.findByText(/chapter\.pdf/);

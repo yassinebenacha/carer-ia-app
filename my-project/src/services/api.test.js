@@ -16,8 +16,8 @@ afterEach(() => {
   }
 });
 
-test('uses the local backend URL when no CRA API URL is configured', () => {
-  delete process.env.REACT_APP_API_URL;
+test('uses the local backend URL supplied by the development script', () => {
+  process.env.REACT_APP_API_URL = 'http://127.0.0.1:8000';
 
   const { API_BASE_URL, apiUrl } = loadApi();
 

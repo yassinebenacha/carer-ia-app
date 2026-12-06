@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
-import ChatInterface from '../components/ChatInterface';
+import { Award, BookOpen } from 'lucide-react';
+
 import { apiUrl } from '../services/api';
 
 
@@ -19,10 +18,19 @@ const QCM = () => {
   const [qcmCompleted, setQcmCompleted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showExplanation, setShowExplanation] = useState([]);
-  const [documentId, setDocumentId] = useState(null);
-  const [generationMethod, setGenerationMethod] = useState('rag'); 
   const [backendStatus, setBackendStatus] = useState('unknown');
   const [errorMessage, setErrorMessage] = useState('');
+
+  const handleCorrection = useCallback(() => {
+    const calculatedScore = questions.reduce((acc, q, i) => {
+      const selectedKey = (userAnswers[i] || '').trim().toLowerCase();
+      const correctKey = (q.correct_answer || '').trim().toLowerCase();
+      return acc + (selectedKey === correctKey ? 1 : 0);
+    }, 0);
+
+    setScore(calculatedScore);
+    setQcmCompleted(true);
+  }, [questions, userAnswers]);
 
   // Vérifier le statut du backend au chargement
   useEffect(() => {
@@ -44,7 +52,7 @@ const QCM = () => {
     }
     const timer = setTimeout(() => setTimeLeft((prev) => prev - 1), 1000);
     return () => clearTimeout(timer);
-  }, [timeLeft, questions, currentPage, qcmCompleted, mode]);
+  }, [timeLeft, questions, currentPage, qcmCompleted, mode, handleCorrection]);
 
   const checkBackendStatus = async () => {
     try {
@@ -140,7 +148,7 @@ const QCM = () => {
       setTimeLeft(60);
       setCurrentPage(0);
       setQcmCompleted(false);
-      setDocumentId(data.document_id || null);
+
       
     } catch (error) {
       console.error('Erreur lors de la génération du QCM:', error);
@@ -156,17 +164,7 @@ const QCM = () => {
     setUserAnswers(newAnswers);
   };
   
-  const handleCorrection = () => {
-    const calculatedScore = questions.reduce((acc, q, i) => {
-      const selectedKey = (userAnswers[i] || '').trim().toLowerCase();
-      const correctKey = (q.correct_answer || '').trim().toLowerCase();
-      return acc + (selectedKey === correctKey ? 1 : 0);
-    }, 0);
 
-    setScore(calculatedScore);
-    setQcmCompleted(true);
-  };
-  
   const handleNext = () => {
     if (currentPage < questions.length - 1) {
       setCurrentPage(currentPage + 1);
@@ -234,84 +232,80 @@ const QCM = () => {
     return 'text-red-600';
   };
 
-  const getScoreEmoji = () => {
-    if (score === null) return '📊';
-    const percentage = (score / questions.length) * 100;
-    if (percentage >= 90) return '🏆';
-    if (percentage >= 80) return '🎉';
-    if (percentage >= 60) return '👍';
-    return '📚';
-  };
 
   return (
-        <>
-    <Navbar/>
-    <motion.div 
-      initial={{ opacity: 0 }} 
-      animate={{ opacity: 1 }} 
-      className="flex flex-col min-h-screen bg-gradient-to-br from-sky-50 to-blue-100"
-    >
-      {/* Status Bar */}
-      <div className="bg-white border-b border-blue-200 px-4 py-2">
-        <div className="max-w-7xl mx-auto flex justify-between items-center text-sm">
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-2">
-              <div className={`w-2 h-2 rounded-full ${
-                backendStatus === 'connected' ? 'bg-green-500' : 
-                backendStatus === 'offline' ? 'bg-red-500' : 'bg-yellow-500'
-              }`}></div>
-              Backend: {
-                backendStatus === 'connected' ? 'Connecté (RAG activé)' :
-                backendStatus === 'offline' ? 'Hors ligne' : 'Vérification...'
-              }
-            </span>
-          </div>
-          {documentId && (
-            <span className="text-gray-600">
-              Document ID: {documentId.substring(0, 8)}...
-            </span>
-          )}
+    <main className="page-container py-8 sm:py-10">
+      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-wide text-teal-800">Entraînement</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">Créer un QCM</h1>
+          <p className="mt-2 max-w-2xl text-slate-600">Importez un document, choisissez le format et révisez à votre rythme.</p>
         </div>
-      </div>
+        <span
+          className={`inline-flex min-h-10 items-center gap-2 self-start rounded-full border px-3 py-2 text-sm sm:self-auto ${
+            backendStatus === 'connected' ? 'border-green-200 bg-green-50 text-green-800' :
+            backendStatus === 'offline' || backendStatus === 'error' ? 'border-red-200 bg-red-50 text-red-800' :
+            'border-slate-200 bg-white text-slate-600'
+          }`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className={`h-2 w-2 rounded-full ${backendStatus === 'connected' ? 'bg-green-600' : backendStatus === 'offline' || backendStatus === 'error' ? 'bg-red-600' : 'bg-slate-400'}`} aria-hidden="true" />
+          {backendStatus === 'connected' ? 'Service disponible' :
+            backendStatus === 'offline' || backendStatus === 'error' ? 'Service momentanément indisponible' :
+            'Connexion au service…'}
+        </span>
+      </header>
 
-      <main className="flex-grow flex justify-center px-4 py-10">
-        <motion.div layout className="w-full max-w-7xl bg-white rounded-2xl shadow-2xl grid grid-cols-1 md:grid-cols-2 gap-6 p-8">
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.15fr)]">
           {/* Partie Gauche - Formulaire */}
-          <motion.div layout className="flex flex-col justify-between space-y-6">
+          <motion.div layout className="pg-panel flex flex-col gap-6 p-5 sm:p-6">
             <div>
-              <h2 className="text-3xl font-bold text-blue-800 mb-4">📎 Importer un PDF</h2>
-              <div className="border-2 border-dashed border-teal-500 rounded-lg p-4 text-center hover:bg-blue-50 transition duration-300">
-                <input 
-                  type="file" 
-                  accept="application/pdf" 
-                  onChange={handleFileChange} 
-                  className="hidden" 
-                  id="qcm-upload" 
-                />
-                <label htmlFor="qcm-upload" className="cursor-pointer text-teal-600 font-semibold">
-                  {fileName ? `📄 ${fileName}` : 'Cliquez ici pour importer un fichier PDF'}
-                </label>
-                <p className="text-xs text-gray-500 mt-2">Max 50MB • Format PDF uniquement</p>
+              <div className="mb-3 flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-800" aria-hidden="true">1</span>
+                <div><h2 className="text-lg font-semibold text-slate-950">Importer un PDF</h2><p className="mt-1 text-sm text-slate-600">Document de cours ou de révision</p></div>
+              </div>
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={handleFileChange}
+                className="sr-only"
+                tabIndex={-1}
+                id="qcm-upload"
+                aria-label="Importer un document PDF pour créer un QCM"
+              />
+              <div className="rounded-panel border border-dashed border-teal-700/50 bg-teal-50/50 p-4 text-center sm:p-5">
+                <button type="button" onClick={() => document.getElementById('qcm-upload')?.click()} className="pg-button-secondary w-full">
+                  {fileName ? 'Remplacer le PDF' : 'Choisir un PDF'}
+                </button>
+                {fileName && <p className="mt-3 break-all text-sm font-medium text-slate-800">{fileName}</p>}
+                <p className="mt-2 text-sm text-slate-600">PDF uniquement · 50 Mo maximum</p>
               </div>
             </div>
 
             <div>
-              <label className="block text-blue-800 font-medium mb-2 mt-4">🔢 Nombre de questions</label>
-              <select 
-                value={numQuestions} 
-                onChange={(e) => setNumQuestions(parseInt(e.target.value))} 
-                className="w-full p-3 border border-blue-200 rounded-lg focus:border-teal-500 focus:ring focus:ring-teal-200 focus:ring-opacity-50"
+              <div className="mb-3 flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cobalt-50 text-cobalt-700" aria-hidden="true">2</span>
+                <h2 className="pt-1.5 text-lg font-semibold text-slate-950">Choisir le format</h2>
+              </div>
+              <label htmlFor="qcm-question-count" className="mb-2 block text-sm font-medium text-slate-800">Nombre de questions</label>
+              <select
+                id="qcm-question-count"
+                value={numQuestions}
+                onChange={(e) => setNumQuestions(parseInt(e.target.value))}
+                className="pg-field w-full px-3 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
               >
                 {[5, 10, 15, 20, 25].map(n => <option key={n} value={n}>{n} questions</option>)}
               </select>
             </div>
 
             <div>
-              <label className="block text-blue-800 font-medium mb-2 mt-4">🕹️ Mode</label>
-              <select 
-                value={mode} 
-                onChange={(e) => setMode(e.target.value)} 
-                className="w-full p-3 border border-blue-200 rounded-lg focus:border-teal-500 focus:ring focus:ring-teal-200 focus:ring-opacity-50"
+              <label htmlFor="qcm-mode" className="mb-2 block text-sm font-medium text-slate-800">Mode</label>
+              <select
+                id="qcm-mode"
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+                className="pg-field w-full px-3 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
               >
                 <option value="simple">QCM simple</option>
                 <option value="timer">QCM avec timer (60s/question)</option>
@@ -323,40 +317,47 @@ const QCM = () => {
               <motion.div 
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-red-50 border border-red-200 rounded-lg p-3"
+                role="alert"
+                aria-live="assertive"
+                className="rounded-lg border border-red-200 bg-red-50 p-3"
               >
-                <p className="text-red-700 text-sm">❌ {errorMessage}</p>
+                <p className="text-sm text-red-800">{errorMessage}</p>
               </motion.div>
             )}
 
-            <div className="flex gap-3">
-              <button 
-                onClick={handleGenerateQCM} 
-                disabled={isLoading || !fileName} 
-                className={`flex-1 px-6 py-3 rounded-xl text-white flex items-center justify-center gap-2 transition shadow-lg ${
-                  isLoading || !fileName
-                    ? 'bg-gray-400 cursor-not-allowed' 
-                    : 'bg-teal-600 hover:bg-teal-700'
-                }`}
-              >
-                {isLoading ? <Spinner /> : '🎯 Générer le QCM'}
-              </button>
-              
-              {(questions.length > 0 || qcmCompleted) && (
-                <button 
-                  onClick={resetQCM}
-                  className="px-4 py-3 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 transition"
+            <div>
+              <div className="mb-3 flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-800" aria-hidden="true">3</span>
+                <h2 className="pt-1.5 text-lg font-semibold text-slate-950">Générer le QCM</h2>
+              </div>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={handleGenerateQCM}
+                  disabled={isLoading || !fileName}
+                  className="pg-button-primary flex-1"
                 >
-                  🔄
+                  {isLoading ? <><Spinner /><span>Génération en cours…</span></> : 'Générer le QCM'}
                 </button>
-              )}
+                {(questions.length > 0 || qcmCompleted) && (
+                  <button
+                    type="button"
+                    onClick={resetQCM}
+                    className="pg-button-secondary"
+                    aria-label="Créer un nouveau QCM"
+                    title="Créer un nouveau QCM"
+                  >
+                    Réinitialiser
+                  </button>
+                )}
+              </div>
             </div>
           </motion.div>
 
           {/* Partie Droite - QCM */}
-          <motion.div layout className="bg-sky-50 rounded-lg p-6 border border-blue-100 overflow-y-auto max-h-[600px]">
+          <motion.div layout className="min-h-[360px] overflow-y-auto rounded-panel border border-slate-200 bg-slate-50 p-4 sm:p-6 lg:max-h-[760px]" aria-live="polite">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-3xl font-bold text-blue-800">✅ QCM Généré</h2>
+              <h2 className="text-xl font-semibold text-slate-950">Votre QCM</h2>
               {questions.length > 0 && (
                 <span className="text-sm text-gray-600">
                   {qcmCompleted ? `${score}/${questions.length}` : `${currentPage + 1}/${questions.length}`}
@@ -366,7 +367,7 @@ const QCM = () => {
 
             {questions.length > 0 && score === null && mode === 'timer' && (
               <div className="text-red-600 font-bold mb-4 text-center text-xl animate-pulse">
-                🕒 Temps restant : {formatTime(timeLeft)}
+                Temps restant : {formatTime(timeLeft)}
               </div>
             )}
 
@@ -440,7 +441,7 @@ const QCM = () => {
                       {mode === 'simple' && showAnswers[currentPage] && (
                         <div className="mt-4 p-4 bg-green-50 rounded-lg">
                           <p className="text-teal-600 font-semibold">
-                            ✅ Bonne réponse : {questions[currentPage].correct_answer.toUpperCase()}) {questions[currentPage].options[questions[currentPage].correct_answer]}
+                            Bonne réponse : {questions[currentPage].correct_answer.toUpperCase()}) {questions[currentPage].options[questions[currentPage].correct_answer]}
                           </p>
                           
                           {showExplanation[currentPage] && (
@@ -449,13 +450,13 @@ const QCM = () => {
                               animate={{ opacity: 1, height: 'auto' }}
                               className="mt-3"
                             >
-                              <h4 className="font-medium text-blue-800 mb-2">💡 Explication :</h4>
+                              <h4 className="mb-2 font-medium text-slate-900">Explication</h4>
                               <p className="text-gray-700 mb-3">
                                 {questions[currentPage].explanation}
                               </p>
                               {questions[currentPage].source_text && (
                                 <div className="p-3 bg-white rounded border-l-4 border-teal-500">
-                                  <strong className="text-sm text-gray-600">📖 Source :</strong>
+                                  <strong className="text-sm text-slate-700">Source :</strong>
                                   <p className="text-sm text-gray-600 mt-1">
                                     {questions[currentPage].source_text}
                                   </p>
@@ -474,7 +475,9 @@ const QCM = () => {
                       className="text-center"
                     >
                       <div className="bg-white p-6 rounded-xl shadow-md mb-6">
-                        <div className="text-6xl mb-4">{getScoreEmoji()}</div>
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
+                          <Award size={24} aria-hidden="true" />
+                        </div>
                         <p className={`text-3xl font-bold ${getScoreColor()}`}>
                           Score : {score} / {questions.length}
                         </p>
@@ -485,7 +488,7 @@ const QCM = () => {
                       
                       {/* Récapitulatif détaillé */}
                       <div className="text-left">
-                        <h3 className="text-lg font-semibold mb-4 text-blue-800">📋 Récapitulatif détaillé</h3>
+                        <h3 className="mb-4 text-lg font-semibold text-slate-950">Récapitulatif détaillé</h3>
                         <div className="space-y-4 max-h-80 overflow-y-auto">
                           {questions.map((q, idx) => {
                             const isCorrect = userAnswers[idx] === q.correct_answer;
@@ -501,14 +504,14 @@ const QCM = () => {
                                 </p>
                                 <div className="mt-2 text-sm">
                                   <p className={isCorrect ? 'text-green-600' : 'text-red-600'}>
-                                    {isCorrect ? '✅' : '❌'} Votre réponse : {userAnswers[idx] ? 
-                                      `${userAnswers[idx].toUpperCase()}) ${q.options[userAnswers[idx]]}` : 
+                                    {isCorrect ? 'Correcte' : 'À corriger'} — Votre réponse : {userAnswers[idx] ?
+                                      `${userAnswers[idx].toUpperCase()}) ${q.options[userAnswers[idx]]}` :
                                       'Non répondu'
                                     }
                                   </p>
                                   {!isCorrect && (
                                     <p className="text-green-600 mt-1">
-                                      ✅ Bonne réponse : {q.correct_answer.toUpperCase()}) {q.options[q.correct_answer]}
+                                      Bonne réponse : {q.correct_answer.toUpperCase()}) {q.options[q.correct_answer]}
                                     </p>
                                   )}
                                 </div>
@@ -534,9 +537,9 @@ const QCM = () => {
                       
                       <button 
                         onClick={exportPDF} 
-                        className="mt-6 bg-teal-600 text-white px-6 py-3 rounded-xl hover:bg-teal-700 transition shadow-lg"
+                        className="pg-button-primary mt-6"
                       >
-                        📄 Exporter les résultats
+                        Exporter les résultats
                       </button>
                     </motion.div>
                   )}
@@ -544,10 +547,10 @@ const QCM = () => {
               </AnimatePresence>
             ) : (
               <div className="text-center py-12">
-                <div className="text-6xl mb-4">📚</div>
-                <p className="text-gray-500">Aucun QCM généré pour l'instant.</p>
-                <p className="text-sm text-gray-400 mt-2">
-                  Importez un PDF et cliquez sur "Générer le QCM" pour commencer.
+                <BookOpen size={36} className="mx-auto mb-4 text-teal-800" aria-hidden="true" />
+                <p className="font-semibold text-slate-950">Votre QCM apparaîtra ici</p>
+                <p className="mt-2 text-sm text-slate-600">
+                  Importez un PDF, choisissez le nombre de questions et le mode, puis générez votre QCM.
                 </p>
               </div>
             )}
@@ -555,27 +558,19 @@ const QCM = () => {
             {score === null && questions.length > 0 && !qcmCompleted && (
               <button 
                 onClick={handleCorrection} 
-                className="bg-teal-600 text-white px-8 py-3 rounded-xl mt-4 w-full hover:bg-teal-700 transition shadow-lg"
+                className="pg-button-primary mt-4 w-full"
               >
-                🎯 Corriger maintenant
+                Corriger maintenant
               </button>
             )}
           </motion.div>
-        </motion.div>
-      </main>
-    </motion.div>
-          <ChatInterface />
-
-        <Footer/>
-    </>
+      </section>
+    </main>
   );
 };
 
 const Spinner = () => (
-  <div className="flex items-center justify-center space-x-2">
-    <div className="w-4 h-4 border-2 border-t-transparent border-white rounded-full animate-spin"></div>
-    <span>Génération en cours...</span>
-  </div>
+  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />
 );
 
 export default QCM;

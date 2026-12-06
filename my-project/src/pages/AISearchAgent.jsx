@@ -1,14 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
-import ChatInterface from '../components/ChatInterface';
+import React, { useState, useEffect, useCallback } from 'react';
+
 import { apiUrl } from '../services/api';
 
 import { 
   Search, Book, FileText, CheckSquare, FileQuestion, 
-  Loader, AlertCircle, Download, Star, ExternalLink,
-  Settings, Filter, Bookmark, Share2, Eye, Clock,
-  TrendingUp, Award, ChevronDown, RefreshCw
+  Loader, AlertCircle, Star, ExternalLink,
+  Settings, Filter, Bookmark, Clock,
+  TrendingUp, Award, RefreshCw
 } from 'lucide-react';
 
 const AISearchAgent = () => {
@@ -33,28 +31,32 @@ const AISearchAgent = () => {
       id: 'courses', 
       label: 'Cours', 
       icon: <Book size={18} />, 
-      color: 'blue',
+      tone: 'bg-cobalt-50 text-cobalt-700 border-cobalt-100',
+      activeTone: 'bg-cobalt-50 text-cobalt-700 border-cobalt-600',
       description: 'Supports pédagogiques et cours complets'
     },
     { 
       id: 'exams', 
       label: 'Examens', 
       icon: <FileText size={18} />, 
-      color: 'red',
+      tone: 'bg-red-50 text-red-800 border-red-100',
+      activeTone: 'bg-red-50 text-red-900 border-red-600',
       description: 'Sujets d\'examen et corrigés'
     },
     { 
       id: 'qcm', 
-      label: 'QCMs', 
+      label: 'QCM',
       icon: <CheckSquare size={18} />, 
-      color: 'green',
+      tone: 'bg-teal-50 text-teal-800 border-teal-100',
+      activeTone: 'bg-teal-50 text-teal-900 border-teal-700',
       description: 'Questionnaires à choix multiples'
     },
     { 
       id: 'summaries', 
       label: 'Résumés', 
       icon: <FileQuestion size={18} />, 
-      color: 'purple',
+      tone: 'bg-violet-50 text-violet-800 border-violet-100',
+      activeTone: 'bg-violet-50 text-violet-900 border-violet-600',
       description: 'Fiches de révision et synthèses'
     }
   ];
@@ -66,23 +68,25 @@ const AISearchAgent = () => {
     { value: 'source', label: 'Source', icon: <ExternalLink size={16} /> }
   ];
 
+  const checkAPIHealth = useCallback(async () => {
+    try {
+      const response = await fetch(HEALTH_URL);
+      if (!response.ok) {
+        setError('Le service de recherche est momentanément indisponible. Réessayez dans quelques instants.');
+      } else {
+        setError(null);
+      }
+    } catch (err) {
+      setError('Impossible de joindre le service de recherche. Vérifiez votre connexion puis réessayez.');
+    }
+  }, [HEALTH_URL]);
+
   // Vérifier la santé de l'API au démarrage
   useEffect(() => {
     checkAPIHealth();
     loadSearchHistory();
     loadSavedResults();
-  }, []);
-
-  const checkAPIHealth = async () => {
-    try {
-      const response = await fetch(HEALTH_URL);
-      if (!response.ok) {
-        setError("⚠️ Serveur API non disponible. Vérifiez que FastAPI est démarré.");
-      }
-    } catch (err) {
-      setError("⚠️ Impossible de connecter au serveur. Démarrez le backend FastAPI.");
-    }
-  };
+  }, [checkAPIHealth]);
 
   const loadSearchHistory = () => {
     const history = localStorage.getItem('searchHistory');
@@ -117,6 +121,7 @@ const AISearchAgent = () => {
     setIsLoading(true);
     setError(null);
     setResults([]);
+    setSearchStats(null);
     
     const startTime = Date.now();
     
@@ -158,11 +163,6 @@ const AISearchAgent = () => {
     }
   };
 
-  const handleKeyPress = (e) => {
-    if (e.key === 'Enter') {
-      performSearch();
-    }
-  };
 
   const saveResult = (result) => {
     const saved = {
@@ -199,42 +199,32 @@ const AISearchAgent = () => {
 
   const getCategoryColor = (categoryId) => {
     const category = searchCategories.find(c => c.id === categoryId);
-    return category?.color || 'blue';
+    return category?.tone.split(' ')[1] || 'text-cobalt-700';
   };
 
-  const formatTimestamp = (timestamp) => {
-    return new Date(timestamp).toLocaleString('fr-FR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
 
   return (
-        <>
-      <Navbar />
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
-      <div className="max-w-6xl mx-auto">
+    <main className="page-container space-y-5 py-8 sm:py-10">
         
         {/* Header amélioré */}
-        <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
+        <section className="pg-panel p-5 sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
-                <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-2 rounded-lg">
-                  <Search className="text-white" size={24} />
-                </div>
-                Agent de Recherche Intelligent
+              <p className="text-sm font-semibold uppercase tracking-wide text-teal-800">Recherche</p>
+              <h1 className="mt-1 flex items-center gap-3 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+                <Search className="text-teal-800" size={24} aria-hidden="true" />
+                Trouver des ressources
               </h1>
-              <p className="text-gray-600 mt-2">
-                Recherchez des ressources éducatives avec analyse IA avancée
+              <p className="mt-2 text-slate-600">
+                Recherchez des cours, examens, QCM et résumés, puis enregistrez les ressources utiles.
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setShowSettings(!showSettings)}
-              className="bg-gray-100 hover:bg-gray-200 p-3 rounded-lg transition-colors"
+              aria-label={showSettings ? 'Masquer les paramètres de recherche' : 'Afficher les paramètres de recherche'}
+              aria-expanded={showSettings}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50"
             >
               <Settings size={20} />
             </button>
@@ -242,20 +232,21 @@ const AISearchAgent = () => {
 
           {/* Panneau de paramètres */}
           {showSettings && (
-            <div className="bg-gray-50 rounded-lg p-4 mb-4 border">
+            <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
               <h3 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
                 <Settings size={18} />
                 Paramètres de recherche
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label htmlFor="search-max-results" className="mb-2 block text-sm font-medium text-slate-800">
                     Nombre de résultats
                   </label>
                   <select
                     value={maxResults}
                     onChange={(e) => setMaxResults(parseInt(e.target.value))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    id="search-max-results"
+                    className="pg-field w-full px-3 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
                   >
                     {maxResultsOptions.map(num => (
                       <option key={num} value={num}>{num} résultats</option>
@@ -263,13 +254,14 @@ const AISearchAgent = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label htmlFor="search-sort" className="mb-2 block text-sm font-medium text-slate-800">
                     Trier par
                   </label>
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    id="search-sort"
+                    className="pg-field w-full px-3 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
                   >
                     {sortOptions.map(option => (
                       <option key={option.value} value={option.value}>
@@ -280,8 +272,9 @@ const AISearchAgent = () => {
                 </div>
                 <div className="flex items-end">
                   <button
+                    type="button"
                     onClick={checkAPIHealth}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
+                    className="pg-button-secondary"
                   >
                     <RefreshCw size={16} />
                     Tester API
@@ -291,60 +284,53 @@ const AISearchAgent = () => {
             </div>
           )}
           
-          {/* Barre de recherche améliorée */}
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="relative flex-grow">
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyPress={handleKeyPress}
-                placeholder="Entrez votre requête de recherche..."
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pl-12 text-lg"
-              />
-              <Search className="absolute left-4 top-3.5 text-gray-400" size={20} />
+          <form className="mt-5" onSubmit={(event) => { event.preventDefault(); performSearch(); }}>
+            <label htmlFor="resource-search" className="mb-2 block text-sm font-medium text-slate-800">Que souhaitez-vous trouver ?</label>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative min-w-0 flex-1">
+                <input
+                  id="resource-search"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Ex. cours de biologie cellulaire"
+                  className="pg-field w-full px-4 pl-11 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
+                />
+                <Search className="absolute left-3.5 top-3.5 text-slate-500" size={18} aria-hidden="true" />
+              </div>
+              <button type="submit" disabled={isLoading || !query.trim()} className="pg-button-primary sm:min-w-36">
+                {isLoading ? <><Loader className="animate-spin" size={18} aria-hidden="true" /> Recherche…</> : <><Search size={18} aria-hidden="true" /> Rechercher</>}
+              </button>
             </div>
-            <button
-              onClick={performSearch}
-              disabled={isLoading || !query.trim()}
-              className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-8 py-3 rounded-lg font-medium flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-105"
-            >
-              {isLoading ? (
-                <Loader className="animate-spin mr-2" size={20} />
-              ) : (
-                <Search className="mr-2" size={20} />
-              )}
-              {isLoading ? 'Recherche...' : 'Rechercher'}
-            </button>
-          </div>
-        </div>
+          </form>
+        </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
           
           {/* Sidebar gauche */}
           <div className="lg:col-span-1 space-y-6">
             
             {/* Catégories de recherche */}
-            <div className="bg-white rounded-xl shadow-lg p-6">
-              <h3 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
+            <div className="pg-panel p-4 sm:p-5">
+              <h2 className="mb-4 flex items-center gap-2 font-semibold text-slate-950">
                 <Filter size={18} />
                 Catégories
-              </h3>
+              </h2>
               <div className="space-y-2">
                 {searchCategories.map((category) => (
                   <button
                     key={category.id}
+                    type="button"
                     onClick={() => setSearchType(category.id)}
-                    className={`w-full px-4 py-3 rounded-lg flex items-center gap-3 transition-all duration-200 text-left ${
-                      searchType === category.id 
-                        ? `bg-${category.color}-100 text-${category.color}-700 border border-${category.color}-300 shadow-sm` 
-                        : 'bg-gray-50 border border-gray-200 text-gray-700 hover:bg-gray-100'
+                    aria-pressed={searchType === category.id}
+                    className={`flex min-h-14 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors ${
+                      searchType === category.id ? category.activeTone : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
                     {category.icon}
                     <div>
                       <div className="font-medium">{category.label}</div>
-                      <div className="text-xs opacity-75">{category.description}</div>
+                      <div className="text-xs text-slate-600">{category.description}</div>
                     </div>
                   </button>
                 ))}
@@ -353,12 +339,12 @@ const AISearchAgent = () => {
 
             {/* Historique de recherche */}
             {searchHistory.length > 0 && (
-              <div className="bg-white rounded-xl shadow-lg p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-                    <Clock size={18} />
+              <div className="pg-panel p-4 sm:p-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 font-semibold text-slate-950">
+                    <Clock size={18} aria-hidden="true" />
                     Historique
-                  </h3>
+                  </h2>
                   <button
                     onClick={clearHistory}
                     className="text-sm text-red-600 hover:text-red-700"
@@ -380,7 +366,7 @@ const AISearchAgent = () => {
                         {item.query}
                       </div>
                       <div className="text-gray-500 text-xs flex items-center justify-between">
-                        <span className={`text-${getCategoryColor(item.searchType)}-600`}>
+                        <span className={getCategoryColor(item.searchType)}>
                           {searchCategories.find(c => c.id === item.searchType)?.label}
                         </span>
                         <span>{item.resultsCount} résultats</span>
@@ -393,18 +379,16 @@ const AISearchAgent = () => {
           </div>
 
           {/* Contenu principal */}
-          <div className="lg:col-span-3 space-y-6">
+          <div className="min-w-0 space-y-5">
             
             {/* Message d'information */}
-            <div className="bg-gradient-to-r from-blue-50 to-purple-50 border-l-4 border-blue-500 p-6 rounded-lg">
-              <div className="flex items-start">
-                <div className="bg-blue-100 p-2 rounded-lg mr-4">
-                  <Award className="text-blue-600" size={20} />
-                </div>
+            <div className="rounded-panel border border-cobalt-100 bg-cobalt-50 p-4 sm:p-5">
+              <div className="flex items-start gap-3">
+                <Award className="mt-0.5 shrink-0 text-cobalt-700" size={20} aria-hidden="true" />
                 <div>
-                  <p className="font-semibold text-blue-800">Agents IA en action</p>
-                  <p className="text-blue-700 mt-1">
-                    Notre équipe d'agents IA utilise SerpAPI et Gemini pour rechercher, analyser et classer les meilleures ressources éducatives selon vos critères.
+                  <p className="font-semibold text-cobalt-700">Recherche et classement des ressources</p>
+                  <p className="mt-1 text-sm leading-6 text-slate-700">
+                    Choisissez une catégorie pour parcourir les ressources disponibles, puis ouvrez ou enregistrez les résultats utiles.
                   </p>
                 </div>
               </div>
@@ -412,25 +396,25 @@ const AISearchAgent = () => {
 
             {/* Statistiques de recherche */}
             {searchStats && !isLoading && (
-              <div className="bg-white rounded-xl shadow-lg p-6">
+              <div className="pg-panel p-4 sm:p-5">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-600">{results.length}</div>
+                    <div className="text-2xl font-bold text-cobalt-700">{results.length}</div>
                     <div className="text-sm text-gray-600">Résultats affichés</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-green-600">{searchStats.totalFound}</div>
+                    <div className="text-2xl font-bold text-teal-800">{searchStats.totalFound}</div>
                     <div className="text-sm text-gray-600">Total trouvés</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-purple-600">{searchStats.searchTime}ms</div>
+                    <div className="text-2xl font-bold text-slate-800">{searchStats.searchTime}ms</div>
                     <div className="text-sm text-gray-600">Temps de recherche</div>
                   </div>
                 </div>
                 {searchStats.summary && (
                   <div className="mt-4 p-4 bg-gray-50 rounded-lg">
                     <p className="text-sm text-gray-700">
-                      <span className="font-medium">Analyse IA:</span> {searchStats.summary}
+                      <span className="font-medium">Résumé de la recherche :</span> {searchStats.summary}
                     </p>
                   </div>
                 )}
@@ -439,7 +423,7 @@ const AISearchAgent = () => {
             
             {/* Messages d'erreur */}
             {error && (
-              <div className="bg-red-50 border-l-4 border-red-500 p-6 text-red-700 rounded-lg">
+              <div role="alert" aria-live="assertive" className="rounded-lg border border-red-200 bg-red-50 p-5 text-red-800">
                 <div className="flex">
                   <AlertCircle className="mr-3 mt-0.5 flex-shrink-0" size={20} />
                   <div>
@@ -452,56 +436,51 @@ const AISearchAgent = () => {
             
             {/* État de chargement */}
             {isLoading && (
-              <div className="bg-white rounded-xl shadow-lg p-12">
+              <div className="pg-panel p-8 sm:p-12" role="status" aria-live="polite">
                 <div className="flex flex-col items-center justify-center text-center">
                   <div className="relative">
-                    <Loader className="animate-spin text-blue-600 mb-4" size={48} />
-                    <div className="absolute inset-0 animate-ping">
-                      <Loader className="text-blue-300" size={48} />
-                    </div>
+                    <Loader className="mb-4 animate-spin text-teal-700" size={40} aria-hidden="true" />
                   </div>
                   <div>
                     <p className="text-xl font-semibold text-gray-800 mb-2">
-                      Recherche et analyse en cours...
+                      Recherche en cours…
                     </p>
                     <p className="text-gray-600">
-                      Les agents IA analysent les meilleures ressources pour vous
+                      Nous recherchons les ressources correspondant à votre demande.
                     </p>
-                    <div className="mt-4 flex items-center justify-center space-x-1">
-                      <div className="animate-bounce bg-blue-500 w-2 h-2 rounded-full"></div>
-                      <div className="animate-bounce bg-blue-500 w-2 h-2 rounded-full" style={{animationDelay: '0.1s'}}></div>
-                      <div className="animate-bounce bg-blue-500 w-2 h-2 rounded-full" style={{animationDelay: '0.2s'}}></div>
-                    </div>
+
                   </div>
                 </div>
               </div>
             )}
             
+            {!isLoading && !query && !error && results.length === 0 && (
+              <div className="pg-panel p-8 text-center sm:p-10">
+                <Search size={36} className="mx-auto mb-3 text-teal-800" aria-hidden="true" />
+                <h2 className="text-lg font-semibold text-slate-950">Commencez une recherche</h2>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">Saisissez un sujet et choisissez une catégorie pour explorer les ressources disponibles.</p>
+              </div>
+            )}
+
             {/* Résultats de recherche */}
             {!isLoading && results.length > 0 && (
               <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xl font-semibold text-gray-800 flex items-center gap-2">
-                    <span>Résultats ({results.length})</span>
-                    <span className="bg-gradient-to-r from-green-100 to-blue-100 text-green-800 text-sm px-3 py-1 rounded-full flex items-center gap-1">
-                      <Award size={14} />
-                      Analysés par IA
-                    </span>
-                  </h3>
+                  <h2 className="text-xl font-semibold text-slate-950">Résultats ({results.length})</h2>
                 </div>
                 
                 <div className="space-y-4">
                   {sortResults(results).map((result, index) => (
-                    <div key={index} className="bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden border border-gray-100">
+                    <article key={index} className="pg-panel overflow-hidden transition-colors hover:border-slate-300">
                       <div className="p-6">
                         <div className="flex justify-between items-start mb-4">
                           <div className="flex-grow">
-                            <h4 className="text-lg font-semibold text-blue-600 hover:text-blue-700 mb-2">
+                            <h3 className="mb-2 text-lg font-semibold text-cobalt-700 hover:text-cobalt-700">
                               <a href={result.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
                                 {result.title}
                                 <ExternalLink size={16} />
                               </a>
-                            </h4>
+                            </h3>
                             
                             <div className="flex flex-wrap items-center gap-3 mb-3 text-sm text-gray-500">
                               <span className="flex items-center gap-1">
@@ -524,7 +503,7 @@ const AISearchAgent = () => {
                             {result.analysis && (
                               <div className="bg-green-50 border-l-4 border-green-400 p-3 rounded">
                                 <p className="text-sm text-green-800">
-                                  <span className="font-medium">Analyse IA:</span> {result.analysis}
+                                  <span className="font-medium">À retenir :</span> {result.analysis}
                                 </p>
                               </div>
                             )}
@@ -536,45 +515,38 @@ const AISearchAgent = () => {
                             href={result.url} 
                             target="_blank" 
                             rel="noopener noreferrer"
-                            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
+                            className="pg-button-primary"
                           >
-                            <Download size={16} />
-                            Accéder à la ressource
+                            <ExternalLink size={16} aria-hidden="true" />
+                            Ouvrir la ressource
                           </a>
                           
-                          <button 
+                          <button
+                            type="button"
                             onClick={() => saveResult(result)}
                             disabled={isResultSaved(result.url)}
-                            className={`px-4 py-2 rounded-lg flex items-center gap-2 transition-colors ${
+                            className={`pg-button-secondary ${
                               isResultSaved(result.url)
-                                ? 'bg-green-100 text-green-700 border border-green-200'
-                                : 'bg-green-50 text-green-700 border border-green-200 hover:bg-green-100'
+                                ? 'border-teal-200 bg-teal-50 text-teal-800'
+                                : 'border-slate-300'
                             }`}
                           >
                             <Bookmark size={16} />
                             {isResultSaved(result.url) ? 'Sauvegardé' : 'Sauvegarder'}
                           </button>
                           
-                          <button className="bg-gray-50 text-gray-700 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-100 flex items-center gap-2 transition-colors">
-                            <Eye size={16} />
-                            Aperçu
-                          </button>
-                          
-                          <button className="bg-gray-50 text-gray-700 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-100 flex items-center gap-2 transition-colors">
-                            <Share2 size={16} />
-                            Partager
-                          </button>
+
                         </div>
                       </div>
-                    </div>
+                    </article>
                   ))}
                 </div>
               </div>
             )}
             
             {/* Aucun résultat */}
-            {!isLoading && query && results.length === 0 && !error && (
-              <div className="bg-white rounded-xl shadow-lg p-12 text-center">
+            {!isLoading && searchStats && query && results.length === 0 && !error && (
+              <div className="pg-panel p-8 text-center sm:p-12">
                 <FileQuestion size={64} className="mx-auto mb-4 text-gray-400" />
                 <p className="text-xl font-semibold text-gray-800 mb-2">Aucun résultat trouvé</p>
                 <p className="text-gray-600 mb-6">
@@ -585,7 +557,8 @@ const AISearchAgent = () => {
                     <button
                       key={category.id}
                       onClick={() => setSearchType(category.id)}
-                      className={`px-4 py-2 rounded-lg border text-sm flex items-center gap-2 transition-colors bg-${category.color}-50 text-${category.color}-700 border-${category.color}-200 hover:bg-${category.color}-100`}
+                      type="button"
+                      className={`pg-button-secondary ${category.tone}`}
                     >
                       {category.icon}
                       Essayer {category.label}
@@ -596,12 +569,7 @@ const AISearchAgent = () => {
             )}
           </div>
         </div>
-      </div>
-    </div>
-          <ChatInterface />
-
-          <Footer />
-        </>
+    </main>
   );
 };
 

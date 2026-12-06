@@ -35,4 +35,7 @@ if (command === 'build' && parsedApiUrl.protocol !== 'https:') {
 }
 
 process.env.REACT_APP_API_URL = apiUrl.replace(/\/+$/, '');
+if (command === 'build') {
+  process.env.GENERATE_SOURCEMAP = 'false';
+}
 require(`react-scripts/scripts/${command}`);

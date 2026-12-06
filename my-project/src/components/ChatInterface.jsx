@@ -2,12 +2,12 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Send, X, MessageCircle, Minimize2, RotateCcw, Copy, Check } from 'lucide-react';
 import { apiUrl } from '../services/api';
 
-const ChatInterface = () => {
+const ChatInterface = ({ standalone = false }) => {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [sessionId, setSessionId] = useState(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(standalone);
   const [minimized, setMinimized] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState(null);
   const messagesEndRef = useRef(null);
@@ -33,7 +33,7 @@ const ChatInterface = () => {
     if (open && !sessionId) {
       createNewSession();
     }
-  }, [open]);
+  }, [open, sessionId]);
 
   const createNewSession = async () => {
     try {
@@ -140,39 +140,46 @@ const ChatInterface = () => {
       {!open && (
         <div className="fixed bottom-6 right-6 z-50">
           <button
+            type="button"
             onClick={() => setOpen(true)}
-            className="group relative w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-110 flex items-center justify-center"
+            aria-label="Ouvrir l’assistant PrepGenius"
+            className="group relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-teal-800 text-white shadow-floating transition-colors hover:bg-teal-950"
           >
-            <MessageCircle className="w-8 h-8 text-white" />
-            <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full animate-pulse"></div>
-            <div className="absolute -bottom-12 right-0 bg-gray-800 text-white text-sm px-3 py-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap">
-              PrepGenius Bot - Assistant PrepGenius
-            </div>
+            <MessageCircle className="h-6 w-6" aria-hidden="true" />
+            <span className="pointer-events-none absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-lg bg-slate-950 px-3 py-2 text-sm text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              Ouvrir l’assistant
+            </span>
           </button>
         </div>
       )}
 
       {/* Chat Window */}
       {open && (
-        <div className={`fixed bottom-6 right-6 w-96 bg-white rounded-2xl shadow-2xl flex flex-col font-sans z-50 transition-all duration-300 ${
-          minimized ? 'h-16' : 'h-[600px] max-h-[80vh]'
-        }`}>
+        <section
+          aria-label="Assistant PrepGenius"
+          className={`${standalone
+            ? `mx-auto flex ${minimized ? 'h-16' : 'h-[min(680px,70vh)]'} w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-panel`
+            : `fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] right-4 z-50 flex w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-floating transition-all duration-200 ${minimized ? 'h-16' : 'h-[min(600px,80vh)]'}`
+          }`}
+        >
           {/* Header */}
-          <div className="flex items-center justify-between p-4 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-t-2xl">
+          <div className="flex items-center justify-between border-b border-slate-200 bg-white p-4 text-slate-950">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-                <MessageCircle className="w-5 h-5" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
+                <MessageCircle className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
                 <h3 className="font-semibold">PrepGenius Bot</h3>
-                <p className="text-xs opacity-80">Assistant PrepGenius</p>
+                <p className="text-xs text-slate-500">À votre écoute</p>
               </div>
             </div>
             <div className="flex items-center space-x-2">
               {messages.length > 0 && (
                 <button
                   onClick={clearConversation}
-                  className="p-2 hover:bg-white/20 rounded-full transition-colors"
+                  type="button"
+                  aria-label="Effacer la conversation"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100"
                   title="Effacer la conversation"
                 >
                   <RotateCcw className="w-4 h-4" />
@@ -180,33 +187,40 @@ const ChatInterface = () => {
               )}
               <button
                 onClick={() => setMinimized(!minimized)}
-                className="p-2 hover:bg-white/20 rounded-full transition-colors"
+                type="button"
+                aria-label={minimized ? 'Agrandir le chat' : 'Réduire le chat'}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100"
                 title={minimized ? "Agrandir" : "Réduire"}
               >
                 <Minimize2 className="w-4 h-4" />
               </button>
-              <button
-                onClick={() => setOpen(false)}
-                className="p-2 hover:bg-white/20 rounded-full transition-colors"
-                title="Fermer le chat"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              {!standalone && (
+                <button
+                  onClick={() => setOpen(false)}
+                  type="button"
+                  aria-label="Fermer le chat"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100"
+                  title="Fermer le chat"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
 
           {!minimized && (
             <>
               {/* Quick Questions */}
-              <div className="p-4 border-b border-gray-100">
+              <div className="border-b border-slate-100 p-4">
                 <p className="text-xs text-gray-500 mb-2">Questions rapides :</p>
                 <div className="grid grid-cols-1 gap-2">
                   {basicQuestions.map((q, idx) => (
                     <button
                       key={idx}
+                      type="button"
                       onClick={() => sendMessage(q)}
                       disabled={loading}
-                      className="p-2 text-xs bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 rounded-lg transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="min-h-10 rounded-lg border border-slate-200 bg-white p-2 text-left text-xs text-slate-700 transition-colors hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
                       title={q}
                     >
                       {q}
@@ -216,12 +230,12 @@ const ChatInterface = () => {
               </div>
 
               {/* Messages */}
-              <div className="flex-1 overflow-y-auto p-4 bg-gray-50 space-y-4">
+              <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50 p-4" role="log" aria-live="polite" aria-relevant="additions text">
                 {messages.length === 0 && (
                   <div className="text-center py-8">
                     <MessageCircle className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                    <p className="text-gray-500">Bonjour ! Je suis PrepGenius Bot 🤖</p>
-                    <p className="text-sm text-gray-400 mt-1">Posez-moi des questions sur PrepGenius</p>
+                    <p className="text-slate-700">Bonjour, je suis l’assistant PrepGenius.</p>
+                    <p className="mt-1 text-sm text-slate-500">Posez-moi vos questions sur la plateforme.</p>
                   </div>
                 )}
                 
@@ -234,10 +248,10 @@ const ChatInterface = () => {
                       <div
                         className={`relative group px-4 py-3 rounded-2xl ${
                           message.sender === 'user'
-                            ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white'
+                            ? 'bg-teal-800 text-white'
                             : message.error
-                            ? 'bg-red-50 text-red-700 border border-red-200'
-                            : 'bg-white text-gray-800 shadow-sm border border-gray-200'
+                            ? 'border border-red-200 bg-red-50 text-red-800'
+                            : 'border border-slate-200 bg-white text-slate-800 shadow-sm'
                         } ${
                           message.sender === 'user' ? 'rounded-br-md' : 'rounded-bl-md'
                         }`}
@@ -246,8 +260,10 @@ const ChatInterface = () => {
                         
                         {/* Copy button */}
                         <button
+                          type="button"
                           onClick={() => copyToClipboard(message.text, message.id)}
-                          className={`absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded ${
+                          aria-label={copiedMessageId === message.id ? 'Message copié' : 'Copier le message'}
+                          className={`absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1 rounded ${
                             message.sender === 'user' ? 'hover:bg-white/20' : 'hover:bg-gray-100'
                           }`}
                           title="Copier le message"
@@ -269,12 +285,12 @@ const ChatInterface = () => {
                     </div>
                     
                     {/* Avatar */}
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold ${
-                      message.sender === 'user' 
-                        ? 'bg-blue-500 text-white ml-3 order-1' 
-                        : 'bg-green-500 text-white mr-3'
-                    }`}>
-                      {message.sender === 'user' ? '👤' : '🤖'}
+                    <div className={`flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-semibold ${
+                      message.sender === 'user'
+                        ? 'order-1 ml-3 bg-cobalt-700 text-white'
+                        : 'mr-3 bg-teal-100 text-teal-900'
+                    }`} aria-hidden="true">
+                      {message.sender === 'user' ? 'Vous' : 'PG'}
                     </div>
                   </div>
                 ))}
@@ -282,14 +298,13 @@ const ChatInterface = () => {
                 {/* Loading indicator */}
                 {loading && (
                   <div className="flex justify-start">
-                    <div className="w-8 h-8 bg-green-500 text-white rounded-full flex items-center justify-center text-xs font-semibold mr-3">
-                      🤖
+                    <div className="mr-3 flex h-8 w-8 items-center justify-center rounded-full bg-teal-100 text-[10px] font-semibold text-teal-900" aria-hidden="true">
+                      PG
                     </div>
                     <div className="bg-white rounded-2xl rounded-bl-md px-4 py-3 shadow-sm border border-gray-200">
-                      <div className="flex space-x-1">
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{animationDelay: '0.1s'}}></div>
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{animationDelay: '0.2s'}}></div>
+                      <div className="flex items-center gap-2 text-sm text-slate-600" role="status" aria-live="polite">
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" aria-hidden="true"></span>
+                        Réponse en cours…
                       </div>
                     </div>
                   </div>
@@ -299,7 +314,7 @@ const ChatInterface = () => {
               </div>
 
               {/* Input */}
-              <div className="p-4 border-t border-gray-100 bg-white rounded-b-2xl">
+              <div className="border-t border-slate-200 bg-white p-4">
                 <div className="flex space-x-3">
                   <div className="flex-1 relative">
                     <textarea
@@ -307,9 +322,10 @@ const ChatInterface = () => {
                       value={inputMessage}
                       onChange={(e) => setInputMessage(e.target.value)}
                       onKeyDown={handleKeyPress}
-                      placeholder="Posez votre question sur PrepGenius..."
+                      aria-label="Votre message à l’assistant"
+                      placeholder="Posez votre question sur PrepGenius…"
                       disabled={loading}
-                      className="w-full resize-none rounded-xl border border-gray-300 px-4 py-3 pr-12 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed text-sm"
+                      className="pg-field w-full resize-none px-4 py-3 pr-12 text-sm focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20 disabled:cursor-not-allowed disabled:bg-slate-100"
                       style={{ minHeight: '48px', maxHeight: '120px' }}
                       maxLength={1000}
                     />
@@ -318,9 +334,11 @@ const ChatInterface = () => {
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => sendMessage()}
                     disabled={loading || !inputMessage.trim()}
-                    className="px-6 py-3 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 disabled:from-gray-300 disabled:to-gray-400 text-white rounded-xl font-medium transition-all duration-200 transform hover:scale-105 disabled:scale-100 disabled:cursor-not-allowed flex items-center space-x-2"
+                    aria-label="Envoyer le message"
+                    className="pg-button-primary px-4 disabled:cursor-not-allowed"
                   >
                     <Send className="w-4 h-4" />
                     <span className="hidden sm:inline">Envoyer</span>
@@ -332,7 +350,7 @@ const ChatInterface = () => {
               </div>
             </>
           )}
-        </div>
+        </section>
       )}
     </>
   );
