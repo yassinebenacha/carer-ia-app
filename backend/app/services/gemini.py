@@ -1,3 +1,5 @@
+import asyncio
+import concurrent.futures
 import logging
 import os
 import requests
@@ -9,23 +11,25 @@ import google.generativeai as genai
 logger = logging.getLogger(__name__)
 
 class GeminiService:
+    # Clé API (en production, utilisez des variables d'environnement)
+    API_KEY = os.getenv("GEMINI_API_KEY") or "AIzaSyAczCyyNGdK7xsBSu2itvilLGMtn6d0QiY"
     
     # API URL et configuration d'en-têtes pour méthode HTTP directe
-    API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
-    HEADERS = {"Content-Type": "application/json"}
+    MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    GEMINI_TIMEOUT = float(os.getenv("GEMINI_TIMEOUT", "15"))
+    NVIDIA_MODEL = os.getenv("CHAT_MODEL", "stepfun-ai/step-5-preview")
+    NVIDIA_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://integrate.api.nvidia.com/v1")
+    API_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
+    HEADERS = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": API_KEY,
+    }
     
-    @staticmethod
-    def _required_api_key() -> str:
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise RuntimeError("GEMINI_API_KEY must be configured")
-        return api_key
-
     # Configuration pour la bibliothèque officielle
     @classmethod
     def initialize_client(cls):
         """Initialise le client officiel Google Generative AI"""
-        genai.configure(api_key=cls._required_api_key())
+        genai.configure(api_key=cls.API_KEY)
     
     @classmethod
     def query_rest_api(cls, prompt: str) -> Dict[str, Any]:
@@ -53,12 +57,17 @@ class GeminiService:
             ]
         }
         try:
-            response = requests.post(cls.API_URL, headers={**cls.HEADERS, "x-goog-api-key": cls._required_api_key()}, json=payload)
+            response = requests.post(cls.API_URL, headers=cls.HEADERS, json=payload, timeout=cls.GEMINI_TIMEOUT)
             response.raise_for_status()
             return response.json()
         except requests.exceptions.RequestException as e:
-            logger.error(f"Erreur lors de l'appel à l'API Gemini: {e}")
-            raise HTTPException(status_code=500, detail=f"Erreur lors de l'appel à l'API Gemini: {str(e)}")
+            logger.warning(f"Gemini REST indisponible ({e}), bascule sur NVIDIA")
+            try:
+                text = cls._nvidia_text(prompt)
+                return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+            except Exception as e2:
+                logger.error(f"Fallback NVIDIA échoué: {e2}")
+                raise HTTPException(status_code=500, detail=f"Erreur lors de l'appel à l'API Gemini: {str(e)}")
     
     @classmethod
     async def generate_text(cls, prompt: str) -> str:
@@ -75,13 +84,57 @@ class GeminiService:
             HTTPException: Si une erreur survient lors de la génération
         """
         try:
-            cls.initialize_client()
-            model = genai.GenerativeModel(model_name="gemini-1.5-flash")
-            response = model.generate_content(prompt)
-            return response.text
+            return await asyncio.to_thread(cls.generate_text_with_fallback, prompt)
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Erreur lors de la génération de texte avec Gemini: {str(e)}")
             raise HTTPException(status_code=500, detail=f"Erreur lors de la génération de texte: {str(e)}")
+
+    @classmethod
+    def _gemini_text_sync(cls, prompt: str) -> str:
+        """Appel Gemini synchrone (exécuté dans un thread séparé)."""
+        cls.initialize_client()
+        model = genai.GenerativeModel(model_name=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"))
+        return model.generate_content(prompt).text
+
+    @classmethod
+    def _nvidia_text(cls, prompt: str) -> str:
+        """Fallback via l'API NVIDIA (compatible OpenAI)."""
+        api_key = os.getenv("NVIDIA_API_KEY") or os.getenv("OPENAI_API_KEY")
+        if not api_key:
+            raise RuntimeError("Aucune clé NVIDIA disponible pour le fallback")
+        resp = requests.post(
+            cls.NVIDIA_BASE_URL.rstrip("/") + "/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": cls.NVIDIA_MODEL,
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 4096,
+                "temperature": 0.7,
+            },
+            timeout=90,
+        )
+        resp.raise_for_status()
+        msg = resp.json()["choices"][0]["message"]
+        return (msg.get("content") or msg.get("reasoning_content") or "").strip()
+
+    @classmethod
+    def generate_text_with_fallback(cls, prompt: str) -> str:
+        """Gemini d'abord avec timeout court, puis NVIDIA en secours."""
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        future = executor.submit(cls._gemini_text_sync, prompt)
+        try:
+            return future.result(timeout=cls.GEMINI_TIMEOUT)
+        except Exception as e:
+            logger.warning(f"Gemini indisponible ({e}), bascule sur NVIDIA")
+            try:
+                return cls._nvidia_text(prompt)
+            except Exception as e2:
+                logger.error(f"Fallback NVIDIA échoué: {e2}")
+                raise HTTPException(status_code=500, detail=f"Erreur IA: {e2}")
+        finally:
+            executor.shutdown(wait=False)
 
     @classmethod
     def parse_qcm_text(cls, qcm_text: str) -> List[Dict[str, Any]]:
