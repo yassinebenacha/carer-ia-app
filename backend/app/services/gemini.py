@@ -11,9 +11,16 @@ import google.generativeai as genai
 logger = logging.getLogger(__name__)
 
 class GeminiService:
-    # Clé API (en production, utilisez des variables d'environnement)
-    API_KEY = os.getenv("GEMINI_API_KEY") or "AIzaSyAczCyyNGdK7xsBSu2itvilLGMtn6d0QiY"
-    
+    # Clé API depuis l'environnement uniquement
+    API_KEY = os.getenv("GEMINI_API_KEY")
+
+    @staticmethod
+    def _required_api_key() -> str:
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY must be configured")
+        return api_key
+
     # API URL et configuration d'en-têtes pour méthode HTTP directe
     MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
     GEMINI_TIMEOUT = float(os.getenv("GEMINI_TIMEOUT", "15"))
@@ -22,16 +29,13 @@ class GeminiService:
     GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
     API_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
-    HEADERS = {
-        "Content-Type": "application/json",
-        "x-goog-api-key": API_KEY,
-    }
+    HEADERS = {"Content-Type": "application/json"}
     
     # Configuration pour la bibliothèque officielle
     @classmethod
     def initialize_client(cls):
         """Initialise le client officiel Google Generative AI"""
-        genai.configure(api_key=cls.API_KEY)
+        genai.configure(api_key=cls._required_api_key())
     
     @classmethod
     def query_rest_api(cls, prompt: str) -> Dict[str, Any]:
@@ -59,7 +63,7 @@ class GeminiService:
             ]
         }
         try:
-            response = requests.post(cls.API_URL, headers=cls.HEADERS, json=payload, timeout=cls.GEMINI_TIMEOUT)
+            response = requests.post(cls.API_URL, headers={**cls.HEADERS, "x-goog-api-key": cls._required_api_key()}, json=payload, timeout=cls.GEMINI_TIMEOUT)
             response.raise_for_status()
             return response.json()
         except requests.exceptions.RequestException as e:
