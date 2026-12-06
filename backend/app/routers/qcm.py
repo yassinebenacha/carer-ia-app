@@ -393,9 +393,10 @@ def parse_single_question(generated_text: str, context: str, source_info: str) -
             
             # Chercher la réponse correcte
             elif 'correcte:' in line_lower or 'correct:' in line_lower:
-                correct_match = re.search(r'[abcd]', line_lower)
+                after_colon = line.split(':', 1)[1].lower() if ':' in line else line_lower
+                correct_match = re.search(r'\b([abcd])\b', after_colon)
                 if correct_match:
-                    question_dict["correct_answer"] = correct_match.group(0)
+                    question_dict["correct_answer"] = correct_match.group(1)
             
             # Chercher l'explication
             elif 'explication:' in line_lower:
