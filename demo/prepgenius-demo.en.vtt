@@ -1,0 +1,170 @@
+WEBVTT
+
+1
+00:00:00.600 --> 00:00:04.251
+PrepGenius. An A I powered study assistant that turns your own
+
+2
+00:00:04.271 --> 00:00:08.111
+course documents into summaries and quizzes. and helps you find more
+
+3
+00:00:08.131 --> 00:00:09.213
+resources.
+
+4
+00:00:10.724 --> 00:00:14.456
+The problem. Course material arrives as long P D Fs.
+
+5
+00:00:14.476 --> 00:00:18.959
+Writing practice questions by hand takes time. and finding good resources
+
+6
+00:00:18.979 --> 00:00:21.005
+means searching many sites.
+
+7
+00:00:21.025 --> 00:00:24.248
+PrepGenius puts these three tasks in one place.
+
+8
+00:00:25.768 --> 00:00:27.635
+This is the live application.
+
+9
+00:00:27.655 --> 00:00:30.071
+Each tool needs an account. so I sign in with a
+
+10
+00:00:30.091 --> 00:00:34.089
+demo account. The interface is in French. because it targets French
+
+11
+00:00:34.109 --> 00:00:35.587
+speaking students.
+
+12
+00:00:37.116 --> 00:00:39.446
+First. the summary generator.
+
+13
+00:00:39.466 --> 00:00:42.064
+I upload a short machine learning course as a P D
+
+14
+00:00:42.084 --> 00:00:45.824
+F. and generate. The app extracts the text and produces a
+
+15
+00:00:45.844 --> 00:00:50.149
+structured French summary in a few seconds. saved to my history.
+
+16
+00:00:51.656 --> 00:00:53.604
+Next. the quiz generator.
+
+17
+00:00:53.624 --> 00:00:56.270
+I upload the same P D F. choose five questions in
+
+18
+00:00:56.290 --> 00:00:58.302
+simple mode. and generate.
+
+19
+00:00:58.322 --> 00:01:01.349
+On the backend. the document is split into chunks.
+
+20
+00:01:01.369 --> 00:01:04.396
+embedded. and stored in a Qdrant vector database.
+
+21
+00:01:04.416 --> 00:01:07.469
+before the language model writes the questions.
+
+22
+00:01:09.004 --> 00:01:10.979
+Each question has four options.
+
+23
+00:01:10.999 --> 00:01:13.942
+I can reveal the correct answer and an explanation.
+
+24
+00:01:13.962 --> 00:01:17.365
+Every question here is based on the content of my document.
+
+25
+00:01:18.888 --> 00:01:21.705
+At the end I get a score and a detailed correction.
+
+26
+00:01:21.725 --> 00:01:25.387
+My guesses were mostly wrong. which shows the correction is real.
+
+27
+00:01:25.407 --> 00:01:27.073
+and not a scripted demo.
+
+28
+00:01:28.580 --> 00:01:32.839
+The search agent looks for courses. exams. quizzes and summaries.
+
+29
+00:01:32.859 --> 00:01:35.796
+It found ten resources for my query. ranked them.
+
+30
+00:01:35.816 --> 00:01:38.250
+and showed five with a relevance score.
+
+31
+00:01:38.270 --> 00:01:40.992
+In this run it took about fourteen seconds.
+
+32
+00:01:42.520 --> 00:01:45.670
+The chat assistant answers questions about the platform.
+
+33
+00:01:45.690 --> 00:01:49.301
+It is deliberately limited to PrepGenius topics. and refuses off topic
+
+34
+00:01:49.321 --> 00:01:50.320
+questions.
+
+35
+00:01:51.828 --> 00:01:56.091
+The architecture. A React front end with Firebase sign in calls
+
+36
+00:01:56.111 --> 00:01:59.938
+a FastAPI service. The service extracts text from the P D
+
+37
+00:01:59.958 --> 00:02:03.713
+F. stores embeddings in Qdrant for the quiz generator.
+
+38
+00:02:03.733 --> 00:02:06.181
+and calls large language model A P I s.
+
+39
+00:02:06.201 --> 00:02:09.811
+Gemini first. with Groq and NVIDIA as fallbacks.
+
+40
+00:02:09.831 --> 00:02:11.860
+Web search uses SerpApi.
+
+41
+00:02:13.400 --> 00:02:18.291
+PrepGenius. From course document to summary. quiz and resources in minutes.
+
+42
+00:02:18.311 --> 00:02:20.980
+The live demo and the code are linked below.
+

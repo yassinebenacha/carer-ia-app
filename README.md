@@ -1,239 +1,119 @@
-# 🎓 PrepGenius - Intelligent Learning Platform
+# PrepGenius
 
-<div align="center">
+**An AI study assistant that turns your own course documents into summaries, quizzes and curated resources.** The interface is in French.
 
-![PrepGenius Logo](./my-project/src/assets/logo3.png)
+PrepGenius lets a student upload a PDF and get a structured summary, generate a multiple-choice quiz (QCM) from that same document with instant correction, search the web for revision resources with AI ranking, and ask a chatbot about how the platform works.
 
-**Révélez votre potentiel de carrière avec PrepGenius**
+[![PrepGenius demo video](thumbnails/prepgenius-demo.png)](https://portfolio-pro-phi.vercel.app/videos/prepgenius-demo.mp4)
 
-*Une plateforme intelligente pour booster votre carrière : résumés, QCMs, recherche web IA et assistant virtuel*
+**Demo video:** 2 min 22 s, English narration with subtitles, recorded on the live app with a demo account. Captions and narration script: [demo/](demo/).
 
-[![Python](https://img.shields.io/badge/Python-3.8+-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![React](https://img.shields.io/badge/React-18.3+-61DAFB?logo=react&logoColor=white)](https://react.dev/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-Modern-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+| | |
+|---|---|
+| **Live app** | https://prepgenius.pages.dev |
+| **Repository** | https://github.com/yassinebenacha/carer-ia-app |
+| **Portfolio page** | https://portfolio-pro-phi.vercel.app/projects/prepgenius |
 
-</div>
+## Problem and solution
 
----
+Revision takes more time than studying: course material arrives as long PDFs, writing practice questions by hand is slow, and finding good resources online means searching many sites. PrepGenius automates the three steps from a single document.
 
-## 📋 Table of Contents
+## Features
 
-- [🌟 Features](#-features)
-- [🏗️ Architecture](#️-architecture)
-- [🚀 Quick Start](#-quick-start)
-- [📦 Project Structure](#-project-structure)
-- [🔧 Technologies](#-technologies)
-- [📚 API Documentation](#-api-documentation)
-- [🤝 Contributing](#-contributing)
-- [📄 License](#-license)
+- **PDF summary:** upload a PDF or paste text and get a structured summary, exportable to PDF.
+- **QCM from a PDF:** the document is chunked, embedded and stored in a Qdrant vector database, and questions are generated from its content. Choose the number of questions and the mode, answer, then get a score and a detailed correction.
+- **AI resource search:** web results fetched with SerpApi, then classified and ranked with Gemini. Categories include courses, exams and QCM.
+- **PrepGenius Bot:** a chat assistant scoped to questions about the platform. It declines off-topic questions by design.
+- **Health endpoint:** `GET /health` reports service status.
+- **LLM fallback chain:** Gemini first, then Groq, then NVIDIA.
+- Firebase authentication for sign-up and sign-in.
 
----
+## Screenshots
 
-## 🌟 Features
+| Home | Summary | QCM |
+|---|---|---|
+| ![Home](screenshots/01-home.png) | ![Summary](screenshots/02-summary.png) | ![QCM](screenshots/03-qcm.png) |
 
-### 📄 **Générateur de Résumé de Cours**
-Analysez et résumez automatiquement vos fichiers PDF avec l'IA. Obtenez des résumés concis et structurés en quelques secondes.
+## Architecture
 
-### 🧠 **QCM de Compétences**
-Générez des questionnaires à choix multiples personnalisés basés sur vos documents. Testez vos connaissances et améliorez votre apprentissage.
-
-### 🔍 **Assistant de Recherche IA**
-Recherche intelligente avec SerpAPI et analyse Gemini. Trouvez les informations les plus pertinentes sur le web.
-
-### 🤖 **PrepGenius Bot - Assistant Virtuel**
-Assistant conversationnel intelligent pour répondre à vos questions et vous guider dans votre apprentissage.
-
-### ⚡ **Health Check**
-Vérification en temps réel de l'état des services et de la disponibilité de l'API.
-
----
-
-## 🏗️ Architecture
-
-```
-PrepGenius/
-├── 📁 backend/                 # API FastAPI
-│   ├── app/
-│   │   ├── main.py            # Point d'entrée
-│   │   ├── routers/           # Endpoints API
-│   │   │   ├── health.py      # Health checks
-│   │   │   ├── qcm.py         # Génération QCM
-│   │   │   ├── summary.py     # Résumés PDF
-│   │   │   ├── search.py      # Recherche IA
-│   │   │   └── chatbot.py     # Assistant virtuel
-│   │   ├── services/          # Services métier
-│   │   │   ├── gemini.py      # Service Gemini
-│   │   │   ├── pdf_extractor.py
-│   │   │   ├── embedding.py   # Embeddings
-│   │   │   └── qdrant_service.py
-│   │   ├── models/            # Modèles de données
-│   │   └── utils/             # Utilitaires
-│   └── requirements.txt
-│
-└── 📁 my-project/              # Frontend React
-    ├── src/
-    │   ├── pages/             # Pages principales
-    │   │   ├── HomePage.jsx
-    │   │   ├── Resume.jsx
-    │   │   ├── QCM.jsx
-    │   │   └── AISearchAgent.jsx
-    │   ├── components/        # Composants réutilisables
-    │   │   ├── ChatInterface.jsx
-    │   │   ├── Navbar.jsx
-    │   │   └── Footer.jsx
-    │   ├── services/          # Services API
-    │   └── assets/            # Images et logos
-    └── package.json
+```mermaid
+flowchart LR
+  A[React<br/>Cloudflare Pages] --> B[FastAPI<br/>REST API]
+  B --> C[PDF extraction<br/>PyMuPDF]
+  C --> D[Embeddings + Qdrant<br/>stored for the quiz generator]
+  D --> E[LLM APIs<br/>Gemini, Groq, NVIDIA fallbacks]
+  B --> F[SerpApi<br/>web search]
 ```
 
----
+![Architecture](assets/architecture-card.png)
 
-## 🚀 Quick Start
+```text
+backend/            FastAPI app
+  app/routers/      health, summary, qcm, search, chatbot
+  app/services/     gemini, pdf_extractor, embedding, qdrant_service
+my-project/         React frontend
+  src/pages/        HomePage, Resume, QCM, AISearchAgent
+  src/components/   ChatInterface, Navbar, Footer
+```
 
-### Prerequisites
-- **Python 3.8+** (Backend)
-- **Node.js 14+** (Frontend)
-- **npm** ou **yarn**
+## Stack
 
-### Backend Setup
+| Layer | Technologies |
+|---|---|
+| Frontend | React, React Router, Tailwind CSS, Framer Motion, Axios, jsPDF, Firebase Auth |
+| Backend | FastAPI, Uvicorn, Pydantic, Python |
+| AI and retrieval | Google Gemini (Groq and NVIDIA as fallbacks), Sentence Transformers, Qdrant |
+| Search | SerpApi |
+| Documents | PyMuPDF |
+
+## Install
+
+Requirements: Python 3.8+, Node.js 14+.
 
 ```bash
-# Naviguer vers le dossier backend
+# backend
 cd backend
-
-# Installer les dépendances
 pip install -r requirements.txt
-
-# Configurer les variables d'environnement
-cp .env.example .env
-# Éditer .env avec vos clés API (SERPAPI_KEY, GEMINI_API_KEY, OPENAI_API_KEY)
-
-# Démarrer le serveur
+cp .env.example .env     # add your API keys (for example SERPAPI_KEY, GEMINI_API_KEY)
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
+# API on http://localhost:8000, interactive docs on /docs
 
-**API disponible sur:** `http://localhost:8000`
-**Documentation interactive:** `http://localhost:8000/docs`
-
-### Frontend Setup
-
-```bash
-# Naviguer vers le dossier frontend
+# frontend (new terminal)
 cd my-project
-
-# Installer les dépendances
 npm install
-
-# Démarrer le serveur de développement
-npm start
+npm start                # http://localhost:3000
 ```
 
-**Application disponible sur:** `http://localhost:3000`
+## Usage
 
----
+1. Create an account or sign in.
+2. **Résumé:** upload a PDF, press "Générer le résumé", optionally export to PDF.
+3. **QCM:** upload a PDF, choose the number of questions and the mode, generate, answer, press "Corriger maintenant".
+4. **Recherche:** type a query, pick a category, read the ranked results.
+5. Use the chat bubble for questions about the platform.
 
-## 📦 Project Structure
+## API
 
-### Backend - FastAPI
-- **Framework:** FastAPI + Uvicorn
-- **Validation:** Pydantic
-- **IA/ML:** Google Generative AI, OpenAI, Sentence Transformers
-- **Base de données:** Qdrant (vectorielle)
-- **PDF:** PyMuPDF
-- **Recherche:** SerpAPI
+| Method and path | Purpose |
+|---|---|
+| `POST /api/summarize/pdf` | Summary of a PDF |
+| `POST /api/generate-qcm` | Generate a quiz |
+| `POST /api/search`, `GET /api/search/types` | AI resource search |
+| `POST /api/chat`, `GET /api/chat/history/{session_id}`, `POST /api/chat/new-session` | Chatbot |
+| `GET /health` | Service health |
 
-### Frontend - React
-- **Framework:** React 18.3+
-- **Routing:** React Router v7
-- **Styling:** Tailwind CSS
-- **Animations:** Framer Motion
-- **Auth:** Firebase
-- **HTTP Client:** Axios
-- **Export:** jsPDF, html2canvas
+## Known issues and limitations
 
----
+- Summaries can show raw markdown table pipes instead of a rendered table.
+- The chatbot only answers questions about the platform and refuses anything else.
+- AI search is slow: 14.5 seconds for one query in my test run, returning 5 of 10 results.
+- The interface and generated content are in French. There is no language switch.
+- Quality depends on the PDF text layer and on the external LLM and search APIs. Free-tier limits apply.
+- The live backend runs on a temporary host and can be unavailable.
+- No LICENSE file in the repository yet.
 
-## 🔧 Technologies
+## Links
 
-| Catégorie | Technologies |
-|-----------|--------------|
-| **Backend** | FastAPI, Uvicorn, Python 3.8+ |
-| **Frontend** | React, React Router, Tailwind CSS |
-| **IA/ML** | Google Gemini, OpenAI GPT, Sentence Transformers |
-| **Database** | Qdrant (Vector DB) |
-| **Auth** | Firebase |
-| **APIs** | SerpAPI, Google Generative AI, OpenAI |
-| **Tools** | PyMuPDF, Scikit-learn, Framer Motion |
-
----
-
-## 📚 API Documentation
-
-### Endpoints Principaux
-
-#### 📄 Résumés
-```
-POST /api/summarize/pdf
-```
-Génère un résumé d'un fichier PDF.
-
-#### 🧠 QCM
-```
-POST /api/generate-qcm
-```
-Génère un questionnaire à choix multiples.
-
-#### 🔍 Recherche
-```
-POST /api/search
-GET /api/search/types
-```
-Effectue une recherche intelligente.
-
-#### 🤖 ChatBot
-```
-POST /api/chat
-GET /api/chat/history/{session_id}
-POST /api/chat/new-session
-```
-Interaction avec l'assistant virtuel.
-
-#### ⚡ Health
-```
-GET /health
-```
-Vérification de l'état des services.
-
-**Documentation complète:** `http://localhost:8000/docs`
-
----
-
-## 🤝 Contributing
-
-Les contributions sont les bienvenues ! Pour contribuer :
-
-1. Fork le projet
-2. Créez une branche (`git checkout -b feature/AmazingFeature`)
-3. Committez vos changements (`git commit -m 'Add AmazingFeature'`)
-4. Poussez vers la branche (`git push origin feature/AmazingFeature`)
-5. Ouvrez une Pull Request
-
----
-
-## 📄 License
-
-Ce projet est sous licence MIT. Voir le fichier [LICENSE](LICENSE) pour plus de détails.
-
----
-
-<div align="center">
-
-### 🌟 Aimez ce projet ? Donnez-lui une ⭐ !
-
-**PrepGenius** - Révélez votre potentiel de carrière avec l'IA
-
-[⬆ Retour en haut](#-prepgenius---intelligent-learning-platform)
-
-</div>
-
+- Live: https://prepgenius.pages.dev
+- Repository: https://github.com/yassinebenacha/carer-ia-app
+- Author: Yassine Ben Acha, https://portfolio-pro-phi.vercel.app/
