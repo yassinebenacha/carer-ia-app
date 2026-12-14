@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend (tests + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my-project
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: my-project/package-lock.json
+      - run: npm ci
+      - name: Run tests
+        run: npm test -- --watchAll=false
+        env:
+          CI: true
+      - name: Build
+        run: npm run build
+        env:
+          # The build only needs a syntactically valid HTTPS URL.
+          VITE_API_URL: https://api.example.com
+
+  backend:
+    name: Backend (install + smoke test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Byte-compile all modules
+        run: python -m compileall -q app
+      - name: Start the API and check it answers
+        run: |
+          cp .env.example .env
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8000/ >/dev/null && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/ >/dev/null
+          curl -fsS http://127.0.0.1:8000/docs >/dev/null
+          curl -fsS http://127.0.0.1:8000/api/search/types >/dev/null
+          echo "API is up"
