@@ -143,6 +143,8 @@ npm start
 
 Application : http://localhost:3000
 
+> Pas encore de capture d'écran dans ce README : l'environnement utilisé pour cette mise à jour ne pouvait pas lancer de navigateur.
+
 ### 4. Tests et build
 
 ```bash
