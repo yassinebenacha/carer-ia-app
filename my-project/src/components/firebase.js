@@ -1,7 +1,7 @@
 // firebase.js
 import { initializeApp } from "firebase/app";
-import { getAuth, connectAuthEmulator } from "firebase/auth";
-import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
 import { getAnalytics } from "firebase/analytics";
 
 // Your web app's Firebase configuration
@@ -29,7 +29,8 @@ export const analytics = typeof window !== 'undefined' ? getAnalytics(app) : nul
 
 // Connexion aux émulateurs en développement (optionnel)
 if (process.env.NODE_ENV === 'development') {
-  // Décommentez ces lignes si vous utilisez les émulateurs Firebase
+  // Pour utiliser les émulateurs Firebase, importez connectAuthEmulator (firebase/auth)
+  // et connectFirestoreEmulator (firebase/firestore), puis décommentez ces lignes
   // connectAuthEmulator(auth, "http://localhost:9099");
   // connectFirestoreEmulator(db, 'localhost', 8080);
 }
