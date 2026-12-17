@@ -14,6 +14,7 @@ permissions:
 
 env:
   IB_MACHINE: ${{ secrets.INSTABOX_MACHINE_ID }}
+  APP: carer
 
 jobs:
   deploy:
@@ -40,12 +41,30 @@ jobs:
           IB_KEY: ${{ secrets.INSTABOX_API_KEY }}
         run: |
           set -euo pipefail
-          body=$(jq -n --arg c '/data/deploy/deploy.sh carer --force' '{cmd: $c}')
-          out=$(curl -sS -X POST "https://api.instabox.sh/v1/machines/$IB_MACHINE/exec" \
-            -H "X-API-Key: $IB_KEY" -H 'Content-Type: application/json' -d "$body")
-          echo "$out" | jq -r '.stdout // empty'
-          echo "$out" | jq -r '.stderr // empty'
-          test "$(echo "$out" | jq -r '.exitCode')" = 0
+          # The deploy runs detached: an exec request is cut off after about a minute, and a
+          # deploy that has to wait out a failing health check takes longer than that.
+          start="rm -f /data/deploy/state/$APP.done; setsid nohup bash -c '/data/deploy/deploy.sh $APP --force; echo \"exit=\$?\" > /data/deploy/state/$APP.done' >/data/deploy/logs/$APP-run.log 2>&1 </dev/null & echo started"
+          body=$(jq -n --arg c "$start" '{cmd: $c}')
+          curl -sS -X POST "https://api.instabox.sh/v1/machines/$IB_MACHINE/exec" \
+            -H "X-API-Key: $IB_KEY" -H 'Content-Type: application/json' -d "$body" >/dev/null
+
+          for i in $(seq 1 60); do
+            sleep 10
+            body=$(jq -n --arg c "cat /data/deploy/state/$APP.done 2>/dev/null || echo PENDING" '{cmd: $c}')
+            done_out=$(curl -sS -X POST "https://api.instabox.sh/v1/machines/$IB_MACHINE/exec" \
+              -H "X-API-Key: $IB_KEY" -H 'Content-Type: application/json' -d "$body" | jq -r '.stdout // empty' | tr -d '\n')
+            case "$done_out" in
+              PENDING*) continue ;;
+              exit=0)   echo "deploy finished: $done_out"; exit 0 ;;
+              *)        echo "deploy failed: $done_out"; break ;;
+            esac
+          done
+
+          echo "----- deploy log -----"
+          body=$(jq -n --arg c "tail -40 /data/deploy/logs/$APP.log" '{cmd: $c}')
+          curl -sS -X POST "https://api.instabox.sh/v1/machines/$IB_MACHINE/exec" \
+            -H "X-API-Key: $IB_KEY" -H 'Content-Type: application/json' -d "$body" | jq -r '.stdout // empty'
+          exit 1
 
       - name: Make sure the app is up
         if: success()
@@ -53,7 +72,7 @@ jobs:
           IB_KEY: ${{ secrets.INSTABOX_API_KEY }}
         run: |
           set -euo pipefail
-          body=$(jq -n --arg c '/data/deploy/deploy.sh carer --ensure' '{cmd: $c}')
+          body=$(jq -n --arg c "/data/deploy/deploy.sh $APP --ensure" '{cmd: $c}')
           out=$(curl -sS -X POST "https://api.instabox.sh/v1/machines/$IB_MACHINE/exec" \
             -H "X-API-Key: $IB_KEY" -H 'Content-Type: application/json' -d "$body")
           echo "$out" | jq -r '.stdout // empty'
