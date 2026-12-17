@@ -11,6 +11,9 @@ const ChatInterface = ({ standalone = false }) => {
   const [minimized, setMinimized] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState(null);
   const messagesEndRef = useRef(null);
+  const sendingRef = useRef(false);
+  const requestControllerRef = useRef(null);
+  const messageSequenceRef = useRef(0);
 
   // Questions rapides adaptées à PrepGenius
   const basicQuestions = [
@@ -20,33 +23,11 @@ const ChatInterface = ({ standalone = false }) => {
     "Comment marchent les QCM ?"
   ];
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, open]);
+    messagesEndRef.current?.scrollIntoView?.({ behavior: loading ? 'auto' : 'smooth' });
+  }, [messages, open, loading]);
 
-  // Créer une nouvelle session au démarrage
-  useEffect(() => {
-    if (open && !sessionId) {
-      createNewSession();
-    }
-  }, [open, sessionId]);
-
-  const createNewSession = async () => {
-    try {
-      const response = await fetch(apiUrl('/api/chat/new-session'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = await response.json();
-      setSessionId(data.session_id);
-    } catch (error) {
-      console.error('Error creating new session:', error);
-    }
-  };
+  useEffect(() => () => requestControllerRef.current?.abort(), []);
 
   const copyToClipboard = async (text, messageId) => {
     try {
@@ -58,73 +39,129 @@ const ChatInterface = ({ standalone = false }) => {
     }
   };
 
-  const clearConversation = async () => {
+  const clearConversation = () => {
+    if (loading) return;
     if (sessionId) {
-      try {
-        await fetch(apiUrl(`/api/chat/history/${sessionId}`), {
-          method: 'DELETE',
-        });
-      } catch (error) {
-        console.error('Error clearing conversation:', error);
-      }
+      fetch(apiUrl(`/api/chat/history/${sessionId}`), { method: 'DELETE' })
+        .catch((error) => console.error('Error clearing conversation:', error));
     }
     setMessages([]);
     setSessionId(null);
-    createNewSession();
   };
 
   const sendMessage = async (messageText = inputMessage) => {
-    if (!messageText.trim()) return;
+    const trimmedMessage = messageText.trim();
+    if (!trimmedMessage || sendingRef.current) return;
 
-    const userMessage = {
-      id: Date.now(),
-      text: messageText,
-      sender: 'user',
-      timestamp: new Date()
-    };
+    sendingRef.current = true;
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 65000);
+    const userMessageId = ++messageSequenceRef.current;
+    const botMessageId = ++messageSequenceRef.current;
+    let streamedText = '';
+    let responseCompleted = false;
+    let responseReader = null;
+    let localizedErrorMessage = '';
 
-    setMessages(prev => [...prev, userMessage]);
+    setMessages((previous) => [
+      ...previous,
+      { id: userMessageId, text: trimmedMessage, sender: 'user', timestamp: new Date() },
+      { id: botMessageId, text: '', sender: 'bot', timestamp: new Date(), streaming: true },
+    ]);
     setInputMessage('');
     setLoading(true);
 
-    try {
-      const response = await fetch(apiUrl('/api/chat'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: messageText,
-          session_id: sessionId
-        }),
-      });
+    const updateBotMessage = (updates) => {
+      setMessages((previous) => previous.map((message) => (
+        message.id === botMessageId ? { ...message, ...updates } : message
+      )));
+    };
 
+    try {
+      const response = await fetch(apiUrl('/api/chat/stream'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify({ message: trimmedMessage, session_id: sessionId }),
+        signal: controller.signal,
+      });
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        throw new Error(`Chat request failed with status ${response.status}`);
+      }
+      if (!response.body?.getReader) {
+        throw new Error('Streaming responses are not supported by this browser.');
       }
 
-      const data = await response.json();
+      const reader = response.body.getReader();
+      responseReader = reader;
+      const decoder = new TextDecoder();
+      let buffer = '';
+      const processFrame = (frame) => {
+        let eventName = 'message';
+        const dataLines = [];
+        frame.split('\n').forEach((line) => {
+          if (line.startsWith('event:')) eventName = line.slice(6).trim();
+          if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+        });
+        if (!dataLines.length) return;
 
-      const botMessage = {
-        id: Date.now() + 1,
-        text: data.response,
-        sender: 'bot',
-        timestamp: new Date(data.timestamp),
+        const payload = JSON.parse(dataLines.join('\n'));
+        if (eventName === 'session' && payload.session_id) {
+          setSessionId(payload.session_id);
+        } else if (eventName === 'token') {
+          streamedText += payload.token || '';
+          updateBotMessage({ text: streamedText, streaming: true });
+        } else if (eventName === 'done') {
+          responseCompleted = true;
+          setSessionId(payload.session_id || sessionId);
+          updateBotMessage({
+            text: streamedText,
+            timestamp: payload.timestamp ? new Date(payload.timestamp) : new Date(),
+            streaming: false,
+          });
+        } else if (eventName === 'error') {
+          localizedErrorMessage = payload.message || '';
+          throw new Error(localizedErrorMessage || 'The chat request failed.');
+        }
       };
 
-      setMessages(prev => [...prev, botMessage]);
-      setSessionId(data.session_id);
+      while (true) {
+        const { done, value } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        buffer = buffer.replace(/\r\n/g, '\n');
+        let frameBoundary = buffer.indexOf('\n\n');
+        while (frameBoundary !== -1) {
+          processFrame(buffer.slice(0, frameBoundary));
+          buffer = buffer.slice(frameBoundary + 2);
+          frameBoundary = buffer.indexOf('\n\n');
+        }
+        if (done) break;
+      }
+      if (buffer.trim()) processFrame(buffer);
+      if (!responseCompleted) throw new Error('The chat stream ended before completion.');
     } catch (error) {
+      if (typeof responseReader?.cancel === 'function') {
+        try {
+          await responseReader.cancel();
+        } catch (cancelError) {
+          console.debug('Chat stream closed after request failure.', cancelError);
+        }
+      }
       console.error('Error sending message:', error);
-      const errorMessage = {
-        id: Date.now() + 1,
-        text: 'Désolé, je rencontre actuellement des difficultés techniques. Veuillez réessayer dans quelques instants.',
-        sender: 'bot',
+      updateBotMessage({
+        text: error.name === 'AbortError'
+          ? 'La réponse prend trop de temps. Vérifiez votre connexion et réessayez.'
+          : localizedErrorMessage || 'Désolé, le service de chat est momentanément indisponible. Veuillez réessayer.',
+        error: true,
+        streaming: false,
         timestamp: new Date(),
-        error: true
-      };
-      setMessages(prev => [...prev, errorMessage]);
+      });
+    } finally {
+      window.clearTimeout(timeoutId);
+      requestControllerRef.current = null;
+      sendingRef.current = false;
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   const handleKeyPress = (e) => {
@@ -178,6 +215,7 @@ const ChatInterface = ({ standalone = false }) => {
                 <button
                   onClick={clearConversation}
                   type="button"
+                  disabled={loading}
                   aria-label="Effacer la conversation"
                   className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100"
                   title="Effacer la conversation"
@@ -256,7 +294,7 @@ const ChatInterface = ({ standalone = false }) => {
                           message.sender === 'user' ? 'rounded-br-md' : 'rounded-bl-md'
                         }`}
                       >
-                        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.text}</p>
+                        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.text || (message.streaming ? ' ' : '')}</p>
                         
                         {/* Copy button */}
                         <button
@@ -304,7 +342,7 @@ const ChatInterface = ({ standalone = false }) => {
                     <div className="bg-white rounded-2xl rounded-bl-md px-4 py-3 shadow-sm border border-gray-200">
                       <div className="flex items-center gap-2 text-sm text-slate-600" role="status" aria-live="polite">
                         <span className="h-4 w-4 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" aria-hidden="true"></span>
-                        Réponse en cours…
+                        Génération de votre réponse…
                       </div>
                     </div>
                   </div>
