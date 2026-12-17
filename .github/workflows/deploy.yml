@@ -1,0 +1,61 @@
+name: Deploy to Instabox
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: instabox-deploy-carer
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IB_MACHINE: ${{ secrets.INSTABOX_MACHINE_ID }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the machine
+        env:
+          IB_KEY: ${{ secrets.INSTABOX_API_KEY }}
+        run: |
+          set -euo pipefail
+          curl -sS -X POST "https://api.instabox.sh/v1/machines/$IB_MACHINE/resume" \
+            -H "X-API-Key: $IB_KEY" -H 'Content-Type: application/json' \
+            -H "Idempotency-Key: resume-$GITHUB_RUN_ID" -d '{}' >/dev/null || true
+          for i in $(seq 1 40); do
+            state=$(curl -sS -H "X-API-Key: $IB_KEY" \
+              "https://api.instabox.sh/v1/machines/$IB_MACHINE" | jq -r '.state')
+            [ "$state" = running ] && exit 0
+            sleep 3
+          done
+          echo "machine did not reach running state"; exit 1
+
+      - name: Deploy
+        env:
+          IB_KEY: ${{ secrets.INSTABOX_API_KEY }}
+        run: |
+          set -euo pipefail
+          body=$(jq -n --arg c '/data/deploy/deploy.sh carer --force' '{cmd: $c}')
+          out=$(curl -sS -X POST "https://api.instabox.sh/v1/machines/$IB_MACHINE/exec" \
+            -H "X-API-Key: $IB_KEY" -H 'Content-Type: application/json' -d "$body")
+          echo "$out" | jq -r '.stdout // empty'
+          echo "$out" | jq -r '.stderr // empty'
+          test "$(echo "$out" | jq -r '.exitCode')" = 0
+
+      - name: Make sure the app is up
+        if: success()
+        env:
+          IB_KEY: ${{ secrets.INSTABOX_API_KEY }}
+        run: |
+          set -euo pipefail
+          body=$(jq -n --arg c '/data/deploy/deploy.sh carer --ensure' '{cmd: $c}')
+          out=$(curl -sS -X POST "https://api.instabox.sh/v1/machines/$IB_MACHINE/exec" \
+            -H "X-API-Key: $IB_KEY" -H 'Content-Type: application/json' -d "$body")
+          echo "$out" | jq -r '.stdout // empty'
+          echo "$out" | jq -r '.stderr // empty'
+          test "$(echo "$out" | jq -r '.exitCode')" = 0
